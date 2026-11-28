@@ -257,6 +257,8 @@ def create_app(
             "input_tokens": card.meta.get("input_tokens"),
             "output_tokens": card.meta.get("output_tokens"),
             "rows_read": card.meta.get("rows_read"),
+            "llm_ms_max": max(card.meta.get("llm_ms") or [0]),
+            "llm_ms_total": sum(card.meta.get("llm_ms") or [0]),
             "engine_ms": card.meta.get("elapsed_ms"),
             "sources": [str(src.get("id")) for src in card.sources],
             "corrections": len(card.corrections),
