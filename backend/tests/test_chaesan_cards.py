@@ -207,6 +207,8 @@ def test_unlinked_facts_in_caveats(db_path: Path) -> None:
     assert _q(db_path, "SELECT MAX(reg_date) FROM t_15090719") == [("2015-01-10",)]
     assert _q(db_path, "SELECT MAX(reg_date) FROM t_15119388") == [("2022-06-29",)]
     assert _q(db_path, "SELECT MAX(period_start) FROM t_15110953") == [("2026-06-01",)]
+    # FAQ 본문의 점이 빠진 날짜
+    assert _q(db_path, "SELECT COUNT(*) FROM t_15089962 WHERE content LIKE '%61 ~ 1031%'") == [(1,)]
     # 테니스: 30배 넘게 크다는 주장
     users = dict(_q(db_path, "SELECT member_type, SUM(users) FROM t_15133891 GROUP BY 1"))
     assert users["일일입장"] > 30 * users["월회원"]
