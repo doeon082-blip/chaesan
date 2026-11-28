@@ -1,0 +1,54 @@
+name: Tests
+
+# push와 pull request마다 GitHub 서버에서 전체 테스트를 돌린다(내 컴퓨터의 자원을 쓰지 않는다).
+# 저장소를 새로 내려받은 상태에서 돌기 때문에, 내 컴퓨터에만 있는 파일(원본 데이터, .env)에 기대는 테스트를 바로 잡아낸다.
+# 데이터가 필요한 테스트는 건너뛰고, 나머지(린트, 타입, 비밀값 검사, 보안, 화면)는 모두 돈다.
+on:
+  push:
+    branches: [main, "feat/**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# 같은 브랜치에서 연달아 push하면 앞선 실행은 취소해서 시간을 아낀다.
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: 서버 테스트(Python)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      # 부품은 이름표(v4)가 아니라 커밋 번호로 고정한다: 이름표는 나중에 다른 코드를 가리키도록 바뀔 수 있다.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
+      - name: 의존성 설치(잠금 파일과 어긋나면 실패)
+        run: uv sync --locked
+      - name: 전체 테스트(린트·양식·타입·비밀값 검사 포함)
+        run: uv run pytest -q
+
+  frontend:
+    name: 화면 테스트(Node)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - name: 화면 테스트(설치할 의존성 없음)
+        run: npm test
