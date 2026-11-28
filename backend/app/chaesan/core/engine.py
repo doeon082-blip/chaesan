@@ -73,6 +73,12 @@ MSG_UNKNOWN: Final = (
     "그럴듯하게 지어내는 건 제 일이 아니라서, 추측해서 말씀드리지 않을게요."
 )
 MSG_ERROR: Final = "지금은 답을 만들 수 없어요. 잠시 후 다시 물어봐 주세요."
+MSG_NO_AI: Final = (
+    "지금은 AI 사용량이 많아 숫자를 계산하거나 설명을 쓰는 질문에는 답하기 어려워요. "
+    "한국 시간 오전 9시 이후에 다시 물어봐 주세요. 기사·사전정보공표·FAQ·연혁처럼 문서를 찾는 질문은 "
+    "AI 없이도 찾아 드리고, 예시 질문은 계속 볼 수 있어요."
+)
+NO_AI_BADGE: Final = "AI 없이 찾은 결과"
 MSG_FUTURE: Final = (
     "내일·모레 같은 앞으로의 날짜는 예보 자료가 있어야 답할 수 있는데, 아직 연결하지 않았어요(연결 예정으로 기록할게요)."
 )
@@ -120,6 +126,9 @@ class _Ctx:
     output_tokens: int = 0
     rows_read: int = 0
     llm_ms: list[int] = field(default_factory=list)  # AI 호출 한 번마다 걸린 시간(밀리초): 느린 응답이 AI 탓인지 가르는 용도
+    ai_failed: bool = False  # AI 서버 오류로 코드 전용 경로로 넘어왔는가(하루 한도 초과와 구분한다)
+    quota: bool = False  # 그 오류가 사용량 한도(HTTP 429)였는가
+    no_ai: bool = False  # True면 AI를 부르지 않고 코드로만 답한다(하루 한도 초과·AI 서버 오류 때)
     intent: str = "unknown"
     plan_ok: bool = False
     hangul_number: bool = False
@@ -187,11 +196,22 @@ class Engine:
 
     # ------------------------------------------------------------------ 공개 진입점
 
-    async def ask(self, question: str) -> AnswerCard:
+    async def ask(self, question: str, *, ai: bool = True) -> AnswerCard:
+        """ai=False면 AI를 부르지 않는다(하루 한도 초과 때). AI 서버가 오류를 내면 같은 코드 전용 경로로 다시 답한다."""
         started = time.perf_counter()
-        ctx = _Ctx()
+        ctx = _Ctx(no_ai=not ai)
         try:
-            card = await self._ask(question, ctx)
+            try:
+                card = await self._ask(question, ctx)
+            except (LLMError, _Budget) as exc:
+                if ctx.no_ai:
+                    raise
+                ctx.no_ai = True  # AI가 안 될 때도 문서형 질문은 코드만으로 찾아 준다
+                ctx.quota = bool(
+                    getattr(exc, "quota", False)
+                )  # AI 서버의 사용량 한도 오류인가(그러면 사용량 안내, 아니면 일반 오류 안내)
+                ctx.ai_failed = True
+                card = await self._ask(question, ctx)
         except (LLMError, _Budget):
             card = AnswerCard("error", MSG_ERROR)
         except Exception:
@@ -207,6 +227,7 @@ class Engine:
             "intent": ctx.intent,
             "plan_ok": ctx.plan_ok,
             "hangul_number": ctx.hangul_number,
+            "no_ai": ctx.no_ai,
         }
         return card
 
@@ -249,6 +270,8 @@ class Engine:
             await self._record(now, "planned_api", "unknown", ranking, q, [])
             return AnswerCard("planned", MSG_FUTURE, corrections=notes)
 
+        if ctx.no_ai:
+            return await self._ask_without_ai(q, today, when, ranking, notes, ctx)
         plan, evidence = await self._plan_and_run(q, today, when, ranking, ctx)
         if plan is None:  # 계획을 두 번 시도했지만 쓸 만한 계획이 없다
             return AnswerCard("unknown", MSG_UNKNOWN, corrections=notes)
@@ -289,7 +312,7 @@ class Engine:
     async def _llm_json(
         self, ctx: _Ctx, parts: tuple[str, str, str], schema: dict[str, Any], max_tokens: int, temperature: float
     ) -> dict[str, Any]:
-        if ctx.calls >= MAX_LLM_CALLS:
+        if ctx.no_ai or ctx.calls >= MAX_LLM_CALLS:
             raise _Budget
         task, data, instruction = parts
         nonce, canary = guard.new_nonce(), guard.new_canary()
@@ -391,6 +414,24 @@ class Engine:
                 used.update({h.source_id: cands[h.source_id] for h in ev.hits if h.source_id in cands})
         ev.cards = list(used.values())
         return ev
+
+    async def _ask_without_ai(
+        self, q: str, today: date, when: When | None, ranking: Ranking, notes: list[str], ctx: _Ctx
+    ) -> AnswerCard:
+        """AI 없이 답한다. 데이터 이름을 직접 말한 문서형 질문만 코드 검색어로 찾아 문서 목록(과 원문 링크)으로 보여 준다.
+        숫자 계산·설명이 필요한 질문은 AI 사용량 안내로 끝낸다: 코드만으로 숫자를 지어내지 않는다."""
+        found = await self._doc_fallback(q, when, ranking, Plan("unknown", True, (), "", ()), ctx)
+        if found is None:
+            if (
+                ctx.ai_failed and not ctx.quota
+            ):  # 한도 때문이 아닌 AI 서버 오류: 사용량 안내 대신 일반 오류 안내(화면의 다시 시도 단추)
+                return AnswerCard("error", MSG_ERROR)
+            return AnswerCard("info", MSG_NO_AI, corrections=notes)
+        plan, evidence = found
+        ctx.intent, ctx.plan_ok = plan.intent, True
+        return await self._finish(
+            q, today, when, evidence, notes, ctx
+        )  # 설명 호출이 막혀 있어 숫자 없는 대체 문장 + 문서 목록이 나간다
 
     @staticmethod
     def _hits_mention_question(q: str, ev: _Evidence, ranking: Ranking) -> bool:
@@ -517,7 +558,7 @@ class Engine:
                     answer = text  # 숫자 대조를 통과한 설명만 쓴다. 아니면 숫자 없는 대체 답 + 근거 표
         except (guard.OutputRejected, _Budget):
             logger.info("chaesan explanation skipped")
-        badges: list[str] = []
+        badges: list[str] = [NO_AI_BADGE] if ctx.no_ai else []
         for c in ev.cards:
             badges += [b for b in card_badges(c, today) if b not in badges]
         if any(not h.body_available for h in ev.hits) and NO_BODY_BADGE not in badges:

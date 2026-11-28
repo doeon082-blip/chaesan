@@ -23,7 +23,7 @@ from app.chaesan.core.answer import card_badges, freshness_badges
 from app.chaesan.core.catalog import load_catalog
 from app.chaesan.core.config import KST, MAX_LLM_CALLS
 from app.chaesan.core.correct import Corrector, Vocab, load_vocab
-from app.chaesan.core.engine import MSG_UNKNOWN, Engine
+from app.chaesan.core.engine import MSG_NO_AI, MSG_UNKNOWN, Engine
 from app.chaesan.core.ports import LLMError, LLMResult, QueryResult
 from app.chaesan.core.search import squash_text
 from app.chaesan.ingest.aliases import ALIASES_PATH
@@ -780,3 +780,24 @@ def test_documents_without_any_question_word_are_swapped_for_code_found_ones(env
     card = run(make(env, llm).ask("사전정보공표에 2020년도 안전관련 예산현황 관련 자료가 있어?"))
     assert card.status == "answered"
     assert any("안전관련" in d["title"] for d in card.documents)
+
+
+def test_no_ai_mode_finds_documents_by_code_and_never_calls_the_llm(env: SimpleNamespace) -> None:
+    """AI를 쓸 수 없을 때: 문서형은 코드 검색어로 찾아 목록으로 답하고, 숫자 질문은 사용량 안내로 끝낸다."""
+    llm = ScriptedLLM()
+    eng = make(env, llm)
+    card = run(eng.ask("언론보도에서 수영장 기사는 언제부터 나왔어?", ai=False))
+    assert card.status == "answered" and card.documents and "AI 없이 찾은 결과" in card.badges
+    assert "관련 기록" in card.answer and not card.unsupported_numbers
+    asked = run(eng.ask(TENNIS_Q, ai=False))
+    assert asked.status == "info" and asked.answer == MSG_NO_AI and asked.meta["no_ai"] is True
+    assert llm.calls == [] and card.meta["llm_calls"] == 0
+
+
+def test_ai_server_quota_error_falls_back_to_the_no_ai_path(env: SimpleNamespace) -> None:
+    """AI 서버가 429(한도)를 내면 문서형은 코드로 답하고 나머지는 사용량 안내, 한도 아닌 오류는 일반 오류 안내."""
+    quota = ScriptedLLM(LLMError("x", quota=True), LLMError("x", quota=True))
+    card = run(make(env, quota).ask("언론보도에서 수영장 기사는 언제부터 나왔어?"))
+    assert card.status == "answered" and card.documents and card.meta["no_ai"] is True
+    assert run(make(env, ScriptedLLM(LLMError("x", quota=True))).ask(TENNIS_Q)).status == "info"
+    assert run(make(env, ScriptedLLM(LLMError("x"))).ask(TENNIS_Q)).status == "error"
