@@ -100,7 +100,7 @@ python3 -m http.server 8000
 .
 ├── README.md  CLAUDE.md  LICENSE
 ├── .github/workflows/
-│   ├── tests.yml            # push마다 서버·화면 시험을 GitHub 서버에서 실행
+│   ├── tests.yml            # push마다 서버와 화면 시험을 GitHub 서버에서 실행
 │   └── deploy-pages.yml     # 화면을 예비 모드로 올림(수동 실행 전용)
 ├── docs/                    # 보안 최종 리포트, 정확도 최종 리포트, 안정성 조사, 보안점검 보고서,
 │                            # 기획서 수치 정리, 시연 대본
