@@ -10,10 +10,12 @@
 from __future__ import annotations
 
 import asyncio
+import hmac
 import json
 import logging
 import os
 import time
+from collections import Counter
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from datetime import datetime
@@ -31,6 +33,7 @@ from app.chaesan.core import guard
 from app.chaesan.core.catalog import load_catalog
 from app.chaesan.core.config import KST, MAX_QUESTION_LEN
 from app.chaesan.core.correct import load_vocab
+from app.chaesan.core.demand import summarize as summarize_demand
 from app.chaesan.core.engine import MSG_ERROR, Engine
 from app.chaesan.ingest.aliases import ALIASES_PATH
 from app.chaesan.ingest.cards import CARDS_DIR
@@ -38,7 +41,7 @@ from app.chaesan.ingest.load import BACKEND_DIR, DB_PATH
 from app.chaesan.local.answer_cache import AnswerCache, make_key
 from app.chaesan.local.clock import SystemClock
 from app.chaesan.local.db import SqliteDB
-from app.chaesan.local.demand import JsonlDemandSink
+from app.chaesan.local.demand import DEMAND_PATH, JsonlDemandSink, read_records
 from app.chaesan.local.limits import DailyBudget, estimate_neurons
 from app.chaesan.local.llm import make_llm
 from app.chaesan.local.ratelimit import MAX_BODY_BYTES, RateLimitMiddleware, client_ip
@@ -55,6 +58,8 @@ PAGE_CSP: Final = (
     "base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 )
 API_CSP: Final = "default-src 'none'"  # API 응답은 아무것도 불러올 수 없게
+DEMAND_API_PATH = "/api/chaesan/demand"  # 기관 담당자용 개방 수요 요약(ADMIN_KEY가 있어야 열린다)
+MIN_ADMIN_KEY_CHARS = 16  # 이보다 짧은 키는 쓰지 않는다(없는 것으로 보고 길을 닫는다)
 ASK_LIMIT_PER_MINUTE = 10  # 질문 한 번에 LLM을 최대 3번 부르므로 축제 앱의 일반 한도보다 엄격하게
 MAX_RUNNING = 2  # 동시에 처리하는 질문 수(로컬 LLM 한 대가 감당할 수준)
 MAX_WAITING = 4  # 처리 순서를 기다리는 질문 수. 넘치면 기다리게 하지 않고 바로 503
@@ -86,7 +91,7 @@ class Gate:
 
 # 웹으로 내보내는 화면 파일(허용 목록). frontend/의 나머지(tests/·package.json·README.md·점 파일)는 내보내지 않는다.
 PUBLIC_ENTRIES: Final = frozenset(
-    {"index.html", "privacy.html", "terms.html", "licenses.html", "favicon.svg", "css", "js", "img", "data"}
+    {"index.html", "privacy.html", "terms.html", "licenses.html", "demand.html", "favicon.svg", "css", "js", "img", "data"}
 )
 
 
@@ -133,6 +138,8 @@ class ChaesanRateLimit(RateLimitMiddleware):
     def _rule(self, request: Request) -> tuple[str, int, int]:
         if request.url.path == ASK_PATH:
             return "chaesan|ask", ASK_LIMIT_PER_MINUTE, 60
+        if request.url.path == DEMAND_API_PATH:
+            return "chaesan|demand", 10, 60  # 키 추측 시도를 느리게 한다
         if not request.url.path.startswith("/api/"):
             return "static", 600, 60  # 화면 파일(모듈 10여 개)을 한 번 열 때 한도에 걸리지 않게
         return "default", 60, 60
@@ -160,9 +167,12 @@ def create_app(
     usage: UsageSink | None = None,
     budget: DailyBudget | None = None,
     cache: AnswerCache | None = None,
+    admin_key: str | None = None,
+    demand_path: Path = DEMAND_PATH,
 ) -> FastAPI:
     """usage: 사용 기록을 받는 곳(None이면 기록하지 않는다. 시험이 파일을 만들지 않게 기본값은 없음)."""
     limiter = gate or Gate()
+    secret = admin_key if admin_key is not None else os.getenv("ADMIN_KEY", "")
     answers = cache if cache is not None else AnswerCache()  # 같은 질문의 정상 답을 1시간 메모리에 둔다(한도 절약)
     daily = budget or DailyBudget.from_env()  # 하루 질문 한도(AI 무료 한도를 한 사람이 다 쓰지 못하게)
     docs_on = os.getenv("ENABLE_DOCS", "off").lower() == "on"
@@ -241,6 +251,28 @@ def create_app(
                         )
                     except Exception:  # 기록 실패(어떤 종류든)가 시민의 응답을 500으로 바꾸면 안 된다
                         logger.warning("usage log failed", exc_info=False)
+
+    @app.get(DEMAND_API_PATH)
+    async def demand_summary(request: Request) -> JSONResponse:
+        """기관 담당자용 개방 수요 요약(월, 사유, 갈래, 자료, 낱말별 건수). 질문 원문은 기록에 없으므로 응답에도 없다.
+        ADMIN_KEY가 없거나 짧으면 이 길은 없는 것처럼 404. 키는 상수 시간으로 비교하고 응답에 되돌려 주지 않는다."""
+        if len(secret) < MIN_ADMIN_KEY_CHARS:
+            raise HTTPException(status_code=404)
+        given = request.headers.get("x-admin-key", "")
+        if not hmac.compare_digest(given.encode("utf-8"), secret.encode("utf-8")):
+            raise HTTPException(status_code=401, detail="확인할 수 없어요.")
+        records = read_records(demand_path)
+        summary = summarize_demand(records)
+        engine_now = request.app.state.engine
+        namer = getattr(engine_now, "card_name", None)
+        counts: Counter[str] = Counter()
+        for rec in records:
+            for cid in rec.get("cards", ()):
+                if isinstance(cid, str):
+                    name = namer(cid) if namer else None
+                    counts[f"{cid} {name}" if name else cid] += 1
+        summary["by_card"] = dict(counts.most_common(10))
+        return JSONResponse(summary)
 
     @app.get("/api/health")
     async def health() -> dict[str, str]:
