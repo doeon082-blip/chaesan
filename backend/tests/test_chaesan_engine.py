@@ -23,7 +23,7 @@ from app.chaesan.core.answer import card_badges, freshness_badges
 from app.chaesan.core.catalog import load_catalog
 from app.chaesan.core.config import KST, MAX_LLM_CALLS
 from app.chaesan.core.correct import Corrector, Vocab, load_vocab
-from app.chaesan.core.engine import Engine
+from app.chaesan.core.engine import MSG_UNKNOWN, Engine
 from app.chaesan.core.ports import LLMError, LLMResult, QueryResult
 from app.chaesan.core.search import squash_text
 from app.chaesan.ingest.aliases import ALIASES_PATH
@@ -713,7 +713,7 @@ def test_empty_window_without_period_keeps_the_plain_message(env: SimpleNamespac
     llm = ScriptedLLM(plan(intent="news", card_ids=["15090715"], search_terms=["존재하지않는낱말xyz"]))
     card = run(make(env, llm).ask("핫뉴스 존재하지않는낱말xyz"))
     assert card.status == "unknown"
-    assert card.answer.startswith("한체산 개방 데이터에서")  # 기간이 없으면 기간 안내를 지어내지 않는다
+    assert card.answer == MSG_UNKNOWN  # 기간이 없으면 기간 안내를 지어내지 않는다
 
 
 def test_explanation_prompt_does_not_leak_example_phrases_or_skip_entity_check(env: SimpleNamespace) -> None:

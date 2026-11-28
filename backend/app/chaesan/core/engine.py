@@ -66,7 +66,10 @@ type Status = Literal[
     "answered", "info", "unknown", "clarify", "blocked", "planned", "error"
 ]  # info: 인사·도움말 안내(데이터 답변 아님)
 
-MSG_UNKNOWN: Final = "한체산 개방 데이터에서 이 질문에 답할 근거를 찾지 못했어요. 추측해서 말씀드리지 않을게요."
+MSG_UNKNOWN: Final = (
+    "아쉽지만 한체산 개방 데이터에서는 이 질문에 답할 근거를 찾지 못했어요. "
+    "그럴듯하게 지어내는 건 제 일이 아니라서, 추측해서 말씀드리지 않을게요."
+)
 MSG_ERROR: Final = "지금은 답을 만들 수 없어요. 잠시 후 다시 물어봐 주세요."
 MSG_FUTURE: Final = (
     "내일·모레 같은 앞으로의 날짜는 예보 자료가 있어야 답할 수 있는데, 아직 연결하지 않았어요(연결 예정으로 기록할게요)."
