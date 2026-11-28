@@ -1,0 +1,31 @@
+<!doctype html>
+<!-- 기관 담당자용 개방 수요 요약. 첫 화면에서 링크하지 않는다. 접근 키(ADMIN_KEY)가 있어야 서버가 요약을 준다. 키는 저장하지 않는다. -->
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="robots" content="noindex">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<title>개방 수요 요약 - 채산 (비공식)</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/doc.css">
+</head>
+<body>
+<main class="doc">
+  <p><a href="./">채산으로 돌아가기</a></p>
+  <h1>개방 수요 요약</h1>
+  <p class="lead">시민이 물었지만 답하지 못한 질문을 <strong>주제 단위</strong>로 센 것입니다. 질문 문장은 기록되지 않으므로 이 화면에도 없습니다. 어떤 공개 자료가 더 필요한지 검토하는 용도입니다.</p>
+
+  <form id="demand-form" class="demand-form">
+    <label for="admin-key">접근 키</label>
+    <input id="admin-key" type="password" autocomplete="off" minlength="16" required>
+    <button type="submit">요약 보기</button>
+  </form>
+  <p id="demand-status" class="note" role="status"></p>
+  <div id="demand-result"></div>
+</main>
+<script type="module" src="js/demand.js"></script>
+</body>
+</html>
