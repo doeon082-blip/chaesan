@@ -197,6 +197,11 @@ class Engine:
 
     # ------------------------------------------------------------------ 공개 진입점
 
+    def card_name(self, card_id: str) -> str | None:
+        """데이터 카드 번호의 이름(개방 수요 요약 화면용). 없는 번호면 None."""
+        card = self._catalog.cards.get(card_id)
+        return card.name if card else None
+
     def cache_text(self, question: str) -> str | None:
         """답 캐시 키로 쓸 질문(정제·오타 보정을 마친 글). 차단·인사·되묻기는 캐시하지 않으므로 None. AI를 부르지 않는다."""
         try:
