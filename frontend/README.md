@@ -8,10 +8,11 @@
 index.html              뼈대(채팅형 화면). 인라인 코드 없음, CSP 메타 포함
 css/                    base(색·글자·갈래 색) / layout(배치·입력창) / card(말풍선·답변 카드)
                         evidence(그래프·표·목록) / chat(입력 중 표시·이어 묻기)
-js/main.js              시작점: 상태를 만들고 아래 조각들을 연결
+js/main.js              시작점: 상태를 만들고 아래 조각들을 연결(12초·25초에 '오래 걸려요' 안내)
 js/state.js             상태 하나와 상태를 바꾸는 순수 함수(대화는 메모리에만, 저장하지 않음)
 js/api.js               서버 호출(POST api/chaesan/ask), 30초 제한, 오류 분류
 js/composer.js          아래에 붙은 입력창: Enter 전송, 한글 조합 중 Enter 무시, 글자 수
+js/placeholder.js       입력창의 흐린 예시 문구(예시 질문을 4초마다 돌려 보여 줌, 입력값이 아니라 전송·저장되지 않음)
 js/render.js            render(state): 대화 영역을 통째로 다시 그림
 js/scroll.js            새 메시지가 생겼을 때의 스크롤(긴 답은 처음부터)
 js/examples.js          예시 질문과 미리 계산한 답(data/examples.json) 읽기
