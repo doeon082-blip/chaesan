@@ -14,7 +14,10 @@ js/main.js              시작점: 상태를 만들고 아래 조각들을 연�
 js/state.js             상태 하나와 상태를 바꾸는 순수 함수(대화는 메모리에만, 저장하지 않음)
 js/api.js               서버 호출(POST api/chaesan/ask), 30초 제한, 오류 분류
 js/composer.js          아래에 붙은 입력창: Enter 전송, 한글 조합 중 Enter 무시, 글자 수
-js/font-size.js         글자 크기 조절(기본, 크게, 아주 크게). 저장하지 않으며 문서 루트의 data-size만 바꿈
+js/settings.js          화면 설정(글자 크기, 화면 모드, 대비, 줄 간격, 움직임, 예시 문구)의 값 목록과 적용: 문서 루트의 data-* 속성만 바꿈
+js/settings-store.js    설정 값만 브라우저 저장소(localStorage)에 저장하고 읽음. 저장소를 쓰는 유일한 파일(theme-boot.js 제외)
+js/settings-ui.js       설정 창(dialog)과 상단 어두운 화면 단추 연결
+js/theme-boot.js        모든 페이지의 <head>에서 먼저 불러와 저장된 설정을 그리기 전에 적용(깜빡임 방지, 읽기만 함)
 js/demand.js            기관 담당자용 개방 수요 요약 화면 스크립트(demand.html에서만 불러옴, 접근 키는 저장하지 않음)
 js/hero.js              첫 화면 풍경 그림을 접속마다 5장 중 하나로 고름(외부 사진 없음)
 js/placeholder.js       입력창의 흐린 예시 문구(예시 질문을 4초마다 돌려 보여 줌, 입력값이 아니라 전송되거나 저장되지 않음)
@@ -51,7 +54,7 @@ npm test        # node --test (의존성 설치 없음, tests 폴더의 *.test.m
 
 ## 지키는 규칙
 - 서버가 준 글자는 `textContent`로만 넣습니다(`innerHTML` 등 금지). 링크는 `https` + `data.go.kr`, `ksponco.or.kr`, `alio.go.kr`만.
-- 외부 CDN, 글꼴, 추적 스크립트 없음. 질문 원문은 브라우저 저장소와 서버에 저장하지 않습니다.
+- 외부 CDN, 글꼴, 추적 스크립트 없음. 질문 원문은 브라우저 저장소와 서버에 저장하지 않습니다. 브라우저 저장소에는 화면 설정 값(글자 크기 등)만 저장합니다.
 - 스타일은 CSS 클래스로만 바꿉니다(CSP가 인라인 스타일을 막음).
 - 모든 화면에 "비공식 서비스"를 표시합니다. 기관 로고나 색을 흉내 내지 않습니다.
 
