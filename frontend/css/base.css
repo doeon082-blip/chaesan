@@ -54,11 +54,13 @@
 
 *, *::before, *::after { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; scroll-padding-top: 76px; }
+html[data-size="lg"] { font-size: 112.5%; } /* 글자 크기 조절: 화면 안의 rem 크기가 함께 커진다 */
+html[data-size="xl"] { font-size: 125%; }
 body {
   margin: 0;
   background: var(--bg);
   color: var(--ink);
-  font: 16px/1.65 var(--font);
+  font: 1rem/1.65 var(--font);
   letter-spacing: -0.005em;
   min-height: 100dvh;
 }

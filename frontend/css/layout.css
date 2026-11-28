@@ -5,7 +5,13 @@ body { display: flex; flex-direction: column; }
 
 /* ---- 상단 바 ---- */
 .topbar { position: sticky; top: 0; z-index: 20; background: var(--bg); border-bottom: 1px solid var(--line); padding-top: env(safe-area-inset-top); }
-.topbar-inner { max-width: 820px; margin: 0 auto; padding: 8px 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 60px; }
+.size-ctl { display: flex; gap: 2px; margin-left: auto; }
+.size-ctl button { min-width: 34px; min-height: 34px; padding: 0; border: 1px solid var(--line); border-radius: 10px; background: transparent; font-weight: 700; }
+.size-ctl button[aria-pressed="true"] { background: var(--brand-soft); border-color: var(--brand); }
+.size-md { font-size: 13px; }
+.size-lg { font-size: 16px; }
+.size-xl { font-size: 20px; }
+.topbar-inner { max-width: 820px; margin: 0 auto; padding: 8px 16px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; min-height: 60px; }
 .brand { flex: none; white-space: nowrap; display: inline-flex; align-items: center; gap: 10px; color: var(--ink); text-decoration: none; min-height: 44px; }
 .brand-mark { border-radius: 9px; display: block; }
 .brand-name { font-size: 1.35rem; font-weight: 800; letter-spacing: -0.03em; }
