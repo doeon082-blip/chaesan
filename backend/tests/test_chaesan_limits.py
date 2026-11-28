@@ -33,7 +33,9 @@ def make(budget: DailyBudget, sink: Sink | None = None, llm: Any = None) -> Test
     return TestClient(create_app(engine, rate_limit=False, usage=sink, budget=budget))
 
 
-def ask(c: TestClient, question: str = "안녕") -> Any:
+def ask(
+    c: TestClient, question: str = "테니스장 이용자는 몇 명이야?"
+) -> Any:  # 인사는 AI를 부르지 않는 안내라 예산 시험에는 쓰지 않는다
     return c.post(ASK_PATH, json={"question": question})
 
 
