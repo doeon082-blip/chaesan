@@ -23,6 +23,7 @@ import statistics
 from pathlib import Path
 from typing import Any
 
+from app.chaesan.core.correct import Correction
 from app.chaesan.core.engine import AnswerCard
 from app.chaesan.ingest.load import BACKEND_DIR
 
@@ -63,8 +64,8 @@ def grade(q: dict[str, Any], card: dict[str, Any]) -> dict[str, Any]:
         r["facts"] = r["docs"] = None
         r["unknown_ok"] = status in ("unknown", "planned")
     fixes = list(card["corrections"])
-    want = [f"'{a}'을(를) '{b}'(으)로 읽었어요" for a, b in q["typos"]]
-    allowed = [f"'{a}'을(를) '{b}'(으)로 읽었어요" for a, b in q.get("allowed_fixes", [])]
+    want = [Correction(a, b, "typo").describe() for a, b in q["typos"]]
+    allowed = [Correction(a, b, "typo").describe() for a, b in q.get("allowed_fixes", [])]
     r["typo_ok"] = all(w in fixes for w in want) if q["typos"] else None
     r["wrong_fixes"] = [c for c in fixes if c not in want and c not in allowed]
     r["passed"] = all(v is not False for v in (r["selection"], r["facts"], r["docs"], r["unknown_ok"], r["typo_ok"]))
