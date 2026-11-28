@@ -19,7 +19,7 @@ from dataclasses import asdict, dataclass, field
 from datetime import date
 from typing import Any, Final, Literal
 
-from app.chaesan.core import demand, guard
+from app.chaesan.core import demand, guard, smalltalk
 from app.chaesan.core.answer import (
     ANSWER_SCHEMA,
     NO_BODY_BADGE,
@@ -62,7 +62,9 @@ from app.chaesan.core.when import Prefer, When, parse_when
 
 logger = logging.getLogger(__name__)
 
-type Status = Literal["answered", "unknown", "clarify", "blocked", "planned", "error"]
+type Status = Literal[
+    "answered", "info", "unknown", "clarify", "blocked", "planned", "error"
+]  # info: 인사·도움말 안내(데이터 답변 아님)
 
 MSG_UNKNOWN: Final = "한체산 개방 데이터에서 이 질문에 답할 근거를 찾지 못했어요. 추측해서 말씀드리지 않을게요."
 MSG_ERROR: Final = "지금은 답을 만들 수 없어요. 잠시 후 다시 물어봐 주세요."
@@ -208,6 +210,9 @@ class Engine:
             clean = guard.check_user_input(question)
         except guard.InjectionBlocked:
             return AnswerCard("blocked", guard.BLOCK_MESSAGE)  # LLM을 부르기 전에 끝낸다
+        kind = smalltalk.detect(clean)
+        if kind is not None:  # 인사·도움말·자기소개: AI를 부르지 않고 안내 카드로 끝낸다(자료를 근거로 한 답이 아니다)
+            return AnswerCard("info", smalltalk.reply(kind))
         now = await self._clock.now()
         today = now.date()
         fixed = self._corrector.correct(clean)
