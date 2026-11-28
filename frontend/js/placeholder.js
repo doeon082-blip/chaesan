@@ -18,17 +18,18 @@ export function hintAt(questions, i) {
 
 /**
  * 입력창이 비어 있고 포커스가 없을 때만 문구를 바꾼다(타자 치는 중에 시선을 빼앗지 않는다).
- * 돌려주는 값: { setQuestions(list), stop() }
+ * 돌려주는 값: { setQuestions(list), setRotating(on), stop() }
  */
 export function startRotatingHint(input, intervalMs = 4000) {
   let questions = [];
   let i = 0;
+  let rotating = true;
   const show = () => {
     input.placeholder = hintAt(questions, i);
   };
   show();
   const timer = setInterval(() => {
-    if (input.value === "" && document.activeElement !== input) {
+    if (rotating && input.value === "" && document.activeElement !== input) {
       i += 1;
       show();
     }
@@ -37,6 +38,9 @@ export function startRotatingHint(input, intervalMs = 4000) {
     setQuestions(list) {
       questions = list;
       show();
+    },
+    setRotating(on) {
+      rotating = Boolean(on);
     },
     stop: () => clearInterval(timer),
   };
