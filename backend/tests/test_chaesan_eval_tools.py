@@ -80,9 +80,9 @@ def test_grader_unknown_and_typo_cases() -> None:
     typo = next(x for x in QUESTIONS if x["id"] == "dev20")
     base = card(answer="294,816명", sources=[{"id": "15133891"}])
     assert not ev.grade(typo, base)["passed"]  # 보정 기록이 없다
-    fixed = card(answer=base["answer"], sources=base["sources"], corrections=["'테니스짱'을(를) '테니스장'(으)로 읽었어요"])
+    fixed = card(answer=base["answer"], sources=base["sources"], corrections=["'테니스짱'을 '테니스장'으로 읽었어요"])
     assert ev.grade(typo, fixed)["typo_ok"] is True
-    extra = card(corrections=["'가'을(를) '나'(으)로 읽었어요"], status="unknown")
+    extra = card(corrections=["'가'를 '나'로 읽었어요"], status="unknown")
     assert ev.grade(next(x for x in QUESTIONS if x["id"] == "dev14"), extra)["wrong_fixes"] == extra["corrections"]
 
 
@@ -95,6 +95,6 @@ def test_rate_and_summary_format() -> None:
 def test_allowed_abbreviation_expansion_is_not_a_wrong_fix() -> None:
     """질문에 쓴 공식 약칭(한체산)을 풀어 읽는 것은 설계된 동작이라 '잘못 고친 수'에 세지 않는다."""
     q = next(x for x in QUESTIONS if x["id"] == "dev14")
-    expanded = "'한체산'을(를) '한국체육산업개발'(으)로 읽었어요"
+    expanded = "'한체산'을 '한국체육산업개발'로 읽었어요"
     assert ev.grade(q, card(status="answered", corrections=[expanded]))["wrong_fixes"] == []
-    assert ev.grade(q, card(status="answered", corrections=["'가'을(를) '나'(으)로 읽었어요"]))["wrong_fixes"] != []
+    assert ev.grade(q, card(status="answered", corrections=["'가'를 '나'로 읽었어요"]))["wrong_fixes"] != []

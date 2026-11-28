@@ -269,7 +269,7 @@ def test_empty_and_long_questions(env: SimpleNamespace) -> None:
 def test_typos_are_corrected_and_reported(env: SimpleNamespace) -> None:
     llm = ScriptedLLM(plan(intent="unknown", answerable=False))
     card = run(make(env, llm).ask("올팍 수영징 강좌 알려줘"))
-    assert card.corrections == ["'올팍'을(를) '올림픽공원'(으)로 읽었어요", "'수영징'을(를) '수영장'(으)로 읽었어요"]
+    assert card.corrections == ["'올팍'을 '올림픽공원'으로 읽었어요", "'수영징'을 '수영장'으로 읽었어요"]
     user = llm.calls[0][1]
     assert "올림픽공원 수영장 강좌 알려줘" in user
     assert "올팍" not in user

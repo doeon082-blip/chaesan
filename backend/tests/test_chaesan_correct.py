@@ -62,7 +62,7 @@ def test_abbreviation_is_expanded_and_reported() -> None:
     r = make().correct("올팍 수영장 알려줘")
     assert r.text == "올림픽공원 수영장 알려줘"
     assert [(c.original, c.corrected, c.kind) for c in r.corrections] == [("올팍", "올림픽공원", "abbreviation")]
-    assert r.corrections[0].describe() == "'올팍'을(를) '올림픽공원'(으)로 읽었어요"
+    assert r.corrections[0].describe() == "'올팍'을 '올림픽공원'으로 읽었어요"
     assert not r.needs_confirmation
 
 
@@ -83,7 +83,7 @@ def test_known_words_are_never_touched_and_cost_no_distance_calls() -> None:
 def test_high_confidence_is_corrected_and_josa_kept() -> None:
     r = make().correct("올팍 수영징 언제 열어?")
     assert r.text == "올림픽공원 수영장 언제 열어?"
-    assert r.corrections[1].describe() == "'수영징'을(를) '수영장'(으)로 읽었어요"
+    assert r.corrections[1].describe() == "'수영징'을 '수영장'으로 읽었어요"
     assert make().correct("테니스짱은 어때").text == "테니스장은 어때"  # 조사 '은'은 그대로 붙는다
 
 
