@@ -504,3 +504,12 @@ def test_front_constants_match_the_server_values() -> None:
 
     constants = (WEB / "js" / "view-model" / "constants.js").read_text(encoding="utf-8")
     assert f'NO_AI_BADGE = "{NO_AI_BADGE}"' in constants
+
+
+def test_institution_contact_is_shown_separately_from_the_operator_contact() -> None:
+    """기관 안내 연락처는 처리방침과 이용 안내에만 있고, 채산 운영 문의와 섞이지 않으며 기관 서비스가 아니라고 밝힌다."""
+    for name in ("privacy.html", "terms.html"):
+        page = (WEB / name).read_text(encoding="utf-8")
+        assert "02-2180-3564~5" in page and "02-2180-3566" in page and "고객안내전화" in page, name
+        assert "기관의 공식 서비스가 아니므로" in page, name
+    assert "02-2180" not in HTML  # 첫 화면은 지저분해지지 않게 넣지 않는다
