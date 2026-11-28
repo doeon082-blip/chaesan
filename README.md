@@ -51,6 +51,8 @@ python3 -m http.server 8000
 - AI 호출은 질문당 **최대 3번**(코드가 강제)이고, 숫자 대조에 실패하면 숫자를 뺀 대체 답과 근거 표를 보여 줍니다.
 - 하루 AI 사용량을 넘었거나 AI 서버가 사용량 한도(429)를 내면 AI를 부르지 않는 경로로 답합니다. 문서형 질문은 코드가 찾은 목록과 원문 링크, 숫자 계산이 필요한 질문은 사용량 안내(한국 시간 오전 9시 이후)입니다.
 - 답 캐시는 보정을 마친 질문에서 띄어쓰기와 기호를 지운 모양과 오늘 날짜가 같을 때만 같은 질문으로 봅니다(숫자나 낱말이 다르면 다른 질문, 뜻이 비슷한 다른 문장은 일부러 맞히지 않음). 정상 답만 메모리에 두고 질문 원문은 저장하지 않습니다.
+- 한국어가 아닌 질문은 AI 없이 "한국어로 물어봐 주세요"라는 안내만 보여 줍니다(다국어 답변은 측정 후 결정).
+- 답 카드에는 "AI가 작성한 답이에요" 고지와 기관 누리집 확인 안내가 붙고, 첫 화면 하단에는 개인정보 처리방침, 이용 안내, 라이선스와 출처 링크가 있습니다. 상단에서 글자 크기를 3단계로 바꿀 수 있습니다.
 - 답변 말투는 다정한 공원 안내 도우미입니다(숫자와 사실은 말투와 상관없이 코드가 대조).
 
 ## 검사 결과 (숨기지 않습니다)
@@ -75,7 +77,7 @@ python3 -m http.server 8000
 
 - 시험용 60문항은 **한 번만** 돌리고 결과를 보고 코드를 고치지 않습니다. 열지 않았고 아직 돌리지 않았습니다(결과는 [기획서_수치정리](docs/기획서_수치정리.md)에 기입 예정).
 - **한계:** 문항을 제가 만들어서 시험용보다 쉬울 수 있고, 수정 후 점수에는 제가 문항을 보고 고친 영향이 들어 있어 일반 성능으로 쓰면 안 됩니다(일반 성능에 가까운 값은 처음 측정). 같은 질문의 결과가 실행마다 조금 달라질 수 있습니다(AI의 계획 판단이 호출마다 흔들림). 가끔 AI 호출 한 번이 15~48초로 튑니다(코드 쪽이 아니라 모델 서버 지연으로 보이며 세부 원인은 미확인). 오픈API 27종은 아직 연결 전입니다. 한글로 쓴 수("삼십 명")는 숫자 대조가 읽지 못해 따로 거릅니다. 서비스 모델의 최종 재측정은 무료 한도 소진으로 보류 중입니다.
-- 자동 테스트: Python 781개 + 화면 50개(린트, 타입, 비밀값, 색 대비 검사 포함), `pip-audit` 알려진 취약점 없음.
+- 자동 테스트: Python 788개 + 화면 55개(린트, 타입, 비밀값, 색 대비 검사 포함), `pip-audit` 알려진 취약점 없음.
 
 ## 진행 상황
 
@@ -103,15 +105,17 @@ python3 -m http.server 8000
 ├── docs/                    # 보안 최종 리포트, 정확도 최종 리포트, 안정성 조사, 보안점검 보고서,
 │                            # 기획서 수치 정리, 시연 대본
 ├── frontend/                # 화면: 빌드 없는 HTML, CSS, JS 모듈(설명: frontend/README.md)
-│   ├── index.html  privacy.html  favicon.svg  package.json
+│   ├── index.html  favicon.svg  package.json
+│   ├── privacy.html terms.html licenses.html   # 개인정보 처리방침, 이용 안내, 라이선스와 출처
+│   ├── demand.html          # 기관 담당자용 개방 수요 요약(접근 키 필요, 첫 화면에서 링크하지 않음)
 │   ├── css/                 # base, layout, card, evidence, chat, doc
-│   ├── js/                  # main, state, api, composer, placeholder, render, scroll, examples, clipboard
-│   │   ├── components/      # 화면 조각 15개(답 카드, 막대 그래프, 근거 표, 문서 목록, 입력 중 표시 등)
+│   ├── js/                  # main, state, api, composer, placeholder, font-size, render, scroll, examples, clipboard, demand
+│   │   ├── components/      # 화면 조각 16개(답 카드, AI 작성 고지, 막대 그래프, 근거 표, 문서 목록, 입력 중 표시 등)
 │   │   ├── view-model/      # 서버 응답을 화면 값으로 바꾸는 순수 함수 8개
 │   │   └── lib/             # dom, safe-url, format, lane, mode
 │   ├── img/                 # 직접 그린 일러스트와 아이콘(svg)
 │   ├── data/examples.json   # 미리 계산한 예시 답 10개
-│   └── tests/               # node --test 시험 9개
+│   └── tests/               # node --test 시험 11개
 └── backend/
     ├── pyproject.toml  uv.lock  .python-version  .env.example  .gitignore
     ├── app/chaesan/
@@ -147,7 +151,7 @@ python3 -m http.server 8000
     │   ├── run_attacks.py  attack_prompts.jsonl  attack_prompts_v2.jsonl             # 공격 문장 52개와 실행기
     │   ├── attack_results.json  attack_prompts_v2_results.json                       # 공격 시험 결과(답 원문 없음)
     │   └── build_examples.py  example_questions.json  smoke_llm.py  calibrate_typo.py # 예시 답 생성, AI 연결 점검, 오타 기준 측정
-    ├── tests/               # 서버 시험 27개 파일(코드 양식, 타입, 비밀값 검사 포함)
+    ├── tests/               # 서버 시험 28개 파일(코드 양식, 타입, 비밀값 검사 포함)
     └── data/                # git 제외: 원본 CSV, 연혁 html, DB, 카드, 사용 기록
 ```
 
@@ -177,6 +181,8 @@ cd frontend && npm test                                            # 화면 시�
 ```
 
 ## 사용 기록과 개인정보
+
+- 기관 담당자는 `.env`에 `ADMIN_KEY`(16자 이상)를 설정하면 `demand.html`에서 답하지 못한 질문의 주제 요약(월, 사유, 갈래, 자료, 낱말별 건수)을 볼 수 있습니다. 키가 없으면 이 화면과 주소는 닫혀 있고, 질문 원문은 기록에 없으므로 화면에도 없습니다.
 
 - 서버는 요청마다 **원문이 없는** 기록만 남깁니다: 시각, 처리 결과, 질문 갈래, 걸린 시간, AI 호출별 최대 시간과 합계 시간, AI 호출 수, 토큰 수, 사용한 데이터 번호, 질문 글자 수, AI 없는 경로, 캐시 적중 여부, 가명 값.
 - **질문과 답변 글, IP 원문은 저장하지 않습니다.** 반복 질문 수와 사용자 수는 하루마다 바뀌는 가명 값으로만 셉니다. 로그는 30일 뒤 자동 삭제됩니다.
