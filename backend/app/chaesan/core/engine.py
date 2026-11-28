@@ -196,6 +196,17 @@ class Engine:
 
     # ------------------------------------------------------------------ 공개 진입점
 
+    def cache_text(self, question: str) -> str | None:
+        """답 캐시 키로 쓸 질문(정제·오타 보정을 마친 글). 차단·인사·되묻기는 캐시하지 않으므로 None. AI를 부르지 않는다."""
+        try:
+            clean = guard.check_user_input(question)
+        except guard.InjectionBlocked:
+            return None
+        if smalltalk.detect(clean) is not None:
+            return None
+        fixed = self._corrector.correct(clean)
+        return None if fixed.needs_confirmation else fixed.text
+
     async def ask(self, question: str, *, ai: bool = True) -> AnswerCard:
         """ai=False면 AI를 부르지 않는다(하루 한도 초과 때). AI 서버가 오류를 내면 같은 코드 전용 경로로 다시 답한다."""
         started = time.perf_counter()
