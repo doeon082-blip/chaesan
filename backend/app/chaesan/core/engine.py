@@ -114,6 +114,7 @@ class _Ctx:
     input_tokens: int = 0
     output_tokens: int = 0
     rows_read: int = 0
+    llm_ms: list[int] = field(default_factory=list)  # AI 호출 한 번마다 걸린 시간(밀리초): 느린 응답이 AI 탓인지 가르는 용도
     intent: str = "unknown"
     plan_ok: bool = False
     hangul_number: bool = False
@@ -196,6 +197,7 @@ class Engine:
             "input_tokens": ctx.input_tokens,
             "output_tokens": ctx.output_tokens,
             "rows_read": ctx.rows_read,
+            "llm_ms": list(ctx.llm_ms),
             "elapsed_ms": round((time.perf_counter() - started) * 1000),
             "intent": ctx.intent,
             "plan_ok": ctx.plan_ok,
@@ -271,7 +273,11 @@ class Engine:
         system = guard.build_system_prompt(task, nonce, canary)
         user = f"{guard.wrap_untrusted(data, nonce)}\n\n{instruction}"
         ctx.calls += 1
-        res = await self._llm.chat_json(system, user, schema, max_tokens=max_tokens, temperature=temperature)
+        started = time.perf_counter()
+        try:
+            res = await self._llm.chat_json(system, user, schema, max_tokens=max_tokens, temperature=temperature)
+        finally:  # 실패한 호출의 시간도 남긴다(시간 초과가 느린 응답의 흔한 원인이다)
+            ctx.llm_ms.append(round((time.perf_counter() - started) * 1000))
         ctx.input_tokens += res.input_tokens
         ctx.output_tokens += res.output_tokens
         return guard.parse_guarded_json(res.text, canary)
