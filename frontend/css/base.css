@@ -29,8 +29,37 @@
   --font: system-ui, -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif; /* 외부 글꼴 없이 시스템 글꼴만 */
 }
 
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0e1814;
+  --surface: #15221d;
+  --surface-2: #1c2d26;
+  --ink: #e8efe9;
+  --sub: #a2b1a7;
+  --faint: #869489;
+  --line: #28392f;
+  --brand: #62d1a2;
+  --brand-ink: #062419;
+  --brand-soft: #1b3a2d;
+  --warn: #f2c36b;
+  --warn-bg: #352b10;
+  --err: #ff9d95;
+  --err-bg: #3a1d1b;
+  --shadow: 0 1px 2px rgb(0 0 0 / 30%), 0 10px 28px rgb(0 0 0 / 28%);
+  --lane-history: #f0aa6a;
+  --lane-facility: #72d6ab;
+  --lane-news: #82b9f2;
+  --lane-org: #bba0f2;
+  --lane-data: #f28f84;
+}
+
+/* 설정이 '자동'(data-theme 속성 없음)이면 기기의 어두운 화면 설정을 따른다. 위 블록과 값이 같아야 한다(테스트가 비교한다) */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --bg: #0e1814;
     --surface: #15221d;
     --surface-2: #1c2d26;
@@ -54,10 +83,33 @@
   }
 }
 
+/* 고대비: 보조 글자와 테두리를 더 진하게 한다(밝은 화면, 직접 어두운 화면, 자동 어두운 화면 순서) */
+:root[data-contrast="high"] {
+  --sub: #1d2a24;
+  --faint: #2d3a33;
+  --line: #6f7f75;
+  --brand: #14472f;
+}
+:root[data-theme="dark"][data-contrast="high"] {
+  --sub: #f2f7f3;
+  --faint: #dbe6de;
+  --line: #7c9486;
+  --brand: #8be6bf;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"])[data-contrast="high"] {
+    --sub: #f2f7f3;
+    --faint: #dbe6de;
+    --line: #7c9486;
+    --brand: #8be6bf;
+  }
+}
+
 *, *::before, *::after { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; scroll-padding-top: 76px; }
 html[data-size="lg"] { font-size: 112.5%; } /* 글자 크기 조절: 화면 안의 rem 크기가 함께 커진다 */
 html[data-size="xl"] { font-size: 125%; }
+html[data-spacing="wide"] body { line-height: 1.9; } /* 줄 간격 넓게 */
 body {
   margin: 0;
   background: var(--bg);
@@ -88,6 +140,9 @@ ul, ol { padding: 0; list-style: none; }
 .icon-plus { --icon: url("../img/plus.svg"); }
 .icon-send { --icon: url("../img/send.svg"); }
 .icon-copy { --icon: url("../img/copy.svg"); }
+.icon-gear { --icon: url("../img/icon-gear.svg"); }
+.icon-moon { --icon: url("../img/icon-moon.svg"); }
+.icon-sun { --icon: url("../img/icon-sun.svg"); }
 .lane-icon { background: var(--lane, currentcolor); }
 
 /* 갈래(질문 다섯 가지)별 색과 아이콘: 서버가 알려 준 intent 값에 대응 */
@@ -113,3 +168,4 @@ ul, ol { padding: 0; list-style: none; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }
+:root[data-motion="reduce"] *, :root[data-motion="reduce"] *::before, :root[data-motion="reduce"] *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; } /* 설정에서 움직임 줄이기 */
