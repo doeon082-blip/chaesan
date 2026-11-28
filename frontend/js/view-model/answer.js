@@ -1,6 +1,6 @@
 // 서버 응답 → 화면 값(답변 카드 하나). 모양이 틀리면 일반 오류 카드.
 
-import { ALERT_BADGE, LONG_ANSWER, NUMBER_NOTICE, STATUS } from "./constants.js";
+import { ALERT_BADGE, LONG_ANSWER, NO_AI_BADGE, NUMBER_NOTICE, STATUS } from "./constants.js";
 import { documentsOf } from "./documents.js";
 import { emptyViewModel, failureViewModel } from "./failure.js";
 import { isObject, text } from "./guards.js";
@@ -13,7 +13,12 @@ export function toViewModel(data) {
   if (!isObject(data) || typeof data.answer !== "string") return failureViewModel("server");
   const status = Object.hasOwn(STATUS, data.status) ? data.status : "error";
   const unsupported = Array.isArray(data.unsupported_numbers) && data.unsupported_numbers.length > 0;
+  const badgeTexts = (Array.isArray(data.badges) ? data.badges : []).filter((b) => typeof b === "string");
+  const meta = isObject(data.meta) ? data.meta : {};
+  // AI가 쓴 문장인가: 서버가 알려 주면 그 값, 모르면(미리 계산한 예시 답) 정상 답이고 AI 없이 찾은 결과가 아닐 때
+  const aiWritten = status === "answered" && !unsupported && !badgeTexts.includes(NO_AI_BADGE) && (typeof meta.ai_written === "boolean" ? meta.ai_written : true);
   return emptyViewModel({
+    aiWritten,
     status,
     label: STATUS[status].label,
     tone: STATUS[status].tone,

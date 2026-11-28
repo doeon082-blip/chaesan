@@ -5,7 +5,7 @@ import { FAILURES, STATUS } from "./constants.js";
 const RETRYABLE = new Set(["timeout", "network", "busy", "server"]);
 
 export function emptyViewModel(fields) {
-  return { lane: null, retryable: false, numberNotice: null, badges: [], corrections: [], table: null, documents: [], sources: [], notice: "", ...fields };
+  return { aiWritten: false, lane: null, retryable: false, numberNotice: null, badges: [], corrections: [], table: null, documents: [], sources: [], notice: "", ...fields };
 }
 
 /** 실패(네트워크·시간 초과·서버 오류)를 카드 모양으로. detail은 서버가 준 일반 문장일 때만 쓴다(길이 제한). */

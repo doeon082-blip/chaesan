@@ -196,3 +196,12 @@ test("안내(info) 카드는 답변 라벨 대신 안내 라벨을 쓰고 출처
   assert.equal(vm.tone, "ok");
   assert.equal(vm.sources.length + vm.documents.length, 0);
 });
+
+test("AI가 쓴 답에만 AI 작성 표시가 켜진다", () => {
+  assert.equal(toViewModel({ status: "answered", answer: "a", meta: { ai_written: true } }).aiWritten, true);
+  assert.equal(toViewModel({ status: "answered", answer: "a", meta: { ai_written: false } }).aiWritten, false); // 숫자 대조 실패로 대체 문장
+  assert.equal(toViewModel({ status: "answered", answer: "a" }).aiWritten, true); // 미리 계산한 예시 답(표시 정보 없음)은 AI가 쓴 것
+  assert.equal(toViewModel({ status: "answered", answer: "a", badges: ["AI 없이 찾은 결과"] }).aiWritten, false);
+  assert.equal(toViewModel({ status: "answered", answer: "a", unsupported_numbers: ["9"] }).aiWritten, false);
+  for (const status of ["unknown", "info", "clarify", "planned", "blocked", "error"]) assert.equal(toViewModel({ status, answer: "a" }).aiWritten, false, status);
+});

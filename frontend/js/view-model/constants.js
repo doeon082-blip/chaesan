@@ -31,3 +31,8 @@ export const FAILURES = {
   server: "지금은 답을 만들 수 없어요. 잠시 후 다시 시도해 주세요.",
   offline: "서버 없이 보는 예비 화면이라 직접 질문할 수 없어요. 예시 질문을 눌러 보세요.",
 };
+
+export const AI_NOTE = "AI가 작성한 답이에요. 틀릴 수 있으니 출처를 확인하세요.";
+export const HELP_NOTE = "찾지 못했거나 이상한 내용은 기관 누리집에서 직접 확인해 보세요.";
+export const HELP_URL = "https://www.ksponco.or.kr"; // 한국체육산업개발 누리집(허용 도메인 ksponco.or.kr)
+export const NO_AI_BADGE = "AI 없이 찾은 결과"; // 서버 core.engine.NO_AI_BADGE와 같아야 한다(테스트가 비교)
