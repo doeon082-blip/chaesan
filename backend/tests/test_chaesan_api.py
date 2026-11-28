@@ -518,3 +518,12 @@ def test_institution_contact_is_shown_separately_from_the_operator_contact() -> 
         assert "02-2180-3564~5" in page and "02-2180-3566" in page and "고객안내전화" in page, name
         assert "기관의 공식 서비스가 아니므로" in page, name
     assert "02-2180" not in HTML  # 첫 화면은 지저분해지지 않게 넣지 않는다
+
+
+def test_illustrations_are_disclosed_as_ai_generated() -> None:
+    """풍경 일러스트가 AI로 생성한 것임을 첫 화면 그림 옆과 라이선스 페이지에 밝힌다(직접 그렸다고 쓰지 않는다)."""
+    js = (WEB / "js" / "hero.js").read_text(encoding="utf-8")
+    assert "AI로 생성한 일러스트입니다" in HTML and "AI로 생성한 일러스트입니다" in js
+    assert "AI로 생성한" in (WEB / "licenses.html").read_text(encoding="utf-8")
+    for text in (HTML, js, (WEB / "licenses.html").read_text(encoding="utf-8")):
+        assert "직접 그린" not in text and "직접 그렸" not in text
