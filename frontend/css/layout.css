@@ -55,7 +55,7 @@ body { display: flex; flex-direction: column; }
   flex: 1; min-width: 0; resize: none; border: 0; outline: 0; background: transparent; padding: 10px 0; line-height: 1.5;
   max-height: 9.5rem; field-sizing: content; /* 글 길이에 맞게 늘어난다(미지원 브라우저는 JS가 rows를 바꾼다) */
 }
-.composer textarea::placeholder { color: var(--sub); }
+.composer textarea::placeholder { color: var(--sub); opacity: 1; font-family: "Malgun Gothic", "맑은 고딕", var(--font); } /* 흐린 예시 문구(맑은 고딕, 없으면 시스템 글꼴) */
 .counter { align-self: center; font-size: .78rem; color: var(--sub); white-space: nowrap; }
 .counter:empty { display: none; }
 .counter.is-near { color: var(--warn); font-weight: 700; }
