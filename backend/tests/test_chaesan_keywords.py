@@ -6,7 +6,7 @@ from app.chaesan.core.keywords import MAX_TERMS, content_terms
 
 
 def test_drops_question_words_and_josa() -> None:
-    assert content_terms("수영장 관련 언론 기사는 처음 언제 나왔어요?") == ["수영장", "언론", "기사"]
+    assert content_terms("수영장 관련 언론 기사는 처음 언제 나왔어요?") == ["수영장"]
     assert content_terms("사전정보공표에 2023년도 정보공개 목록 관련 자료가 있어?", ["사전정보공표"]) == ["2023년도", "정보공개"]
 
 

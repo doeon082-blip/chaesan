@@ -397,7 +397,7 @@ class Engine:
         """문서 근거 중 하나라도 질문의 내용 낱말(숫자 아닌 것)을 제목·본문에 담았는가. 낱말·직접 지목한 출처가 없으면 True."""
         if not any(c.direct and c.card.id in DOC_SOURCES for c in ranking.candidates):
             return True
-        names = [squash_text(t) for c in ranking.candidates if c.direct for t in name_terms(c.card)]
+        names = [squash_text(t) for c in ranking.candidates if c.direct and c.card.id in DOC_SOURCES for t in name_terms(c.card)]
         words = [
             squash_text(w)
             for w in keywords.content_terms(q, [*names, *(squash_text(g) for g in GENERIC)])
@@ -418,7 +418,7 @@ class Engine:
         sources = [c.card.id for c in ranking.candidates if c.direct and c.card.id in DOC_SOURCES]
         if not sources:
             return None
-        names = [t for c in ranking.candidates if c.direct for t in name_terms(c.card)]
+        names = [t for c in ranking.candidates if c.direct and c.card.id in DOC_SOURCES for t in name_terms(c.card)]
         terms = keywords.content_terms(q, [squash_text(n) for n in names] + [squash_text(g) for g in GENERIC])
         if not terms:
             return None
