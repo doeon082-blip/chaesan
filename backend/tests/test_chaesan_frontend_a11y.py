@@ -16,9 +16,13 @@ LANES = ("history", "facility", "news", "org", "data")
 
 def _blocks() -> tuple[dict[str, str], dict[str, str]]:
     root = re.search(r":root \{(.*?)\n\}", CSS, re.DOTALL)
-    dark = re.search(r"prefers-color-scheme: dark\) \{\s*:root \{(.*?)\n  \}", CSS, re.DOTALL)
-    assert root and dark
+    dark = re.search(r':root\[data-theme="dark"\] \{(.*?)\n\}', CSS, re.DOTALL)  # 직접 어둡게
+    auto = re.search(
+        r'prefers-color-scheme: dark\) \{\s*:root:not\(\[data-theme="light"\]\) \{(.*?)\n  \}', CSS, re.DOTALL
+    )  # 기기 설정 따라 어둡게
+    assert root and dark and auto
     parse = lambda body: dict(re.findall(r"--([\w-]+):\s*(#[0-9a-fA-F]{6})", body))  # noqa: E731
+    assert parse(dark.group(1)) == parse(auto.group(1)), "직접 어둡게와 자동 어둡게의 색이 같아야 한다"
     light = parse(root.group(1))
     return light, {**light, **parse(dark.group(1))}  # 어두운 모드는 밝은 모드 값 위에 덮어쓴다
 

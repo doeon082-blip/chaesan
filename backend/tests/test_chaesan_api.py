@@ -242,7 +242,11 @@ def test_every_js_import_resolves_to_a_real_file() -> None:
     assert checked > 40
     # 모든 js 파일이 어딘가에서 쓰인다(죽은 파일 없음): 시작점(main.js, 담당자 화면 demand.js)에서 import로 닿을 수 있어야 한다
     seen: set[Path] = set()
-    todo = [WEB / "js" / "main.js", WEB / "js" / "demand.js"]
+    todo = [
+        WEB / "js" / "main.js",
+        WEB / "js" / "demand.js",
+        WEB / "js" / "theme-boot.js",
+    ]  # theme-boot.js는 모듈이 아니라 <script>로 불러오는 시작점
     while todo:
         current = todo.pop()
         if current in seen:
@@ -317,6 +321,9 @@ def test_api_responses_keep_the_strict_default_csp() -> None:
         assert c.get("/api/없는경로").status_code == 404
 
 
+STORAGE_FILES = {"settings-store.js", "theme-boot.js"}  # 브라우저 저장소를 쓰는 유일한 화면 파일(설정 값만 저장)
+
+
 def test_page_source_has_no_dangerous_patterns() -> None:
     """화면 코드 정적 검사: 서버 응답·데이터 속 문장이 HTML·코드로 해석될 길을 막는다."""
     assert JS_FILES, "화면 JS가 없다"
@@ -339,6 +346,8 @@ def test_page_source_has_no_dangerous_patterns() -> None:
             "XMLHttpRequest",
             "import(",
         ):
+            if bad == "localStorage" and path.name in STORAGE_FILES:
+                continue  # 화면 설정(글자 크기, 화면 모드 등)만 저장하는 두 파일만 예외
             assert bad not in code, f"{path.name}: {bad}"
         code = code.replace("http://www.w3.org/2000/svg", "")  # SVG 이름공간 표기(주소 호출이 아님)
         code = code.replace("https://www.ksponco.or.kr", "")  # 기관 누리집으로 가는 링크 하나만 예외(허용 도메인, 상수로만 둔다)
@@ -392,7 +401,9 @@ def test_privacy_page_matches_what_the_server_really_records() -> None:
     assert f"{USAGE_LOG_DAYS}일" in page  # 로그 보관 기간
     for must in ("질문과 답변의 글은 저장하지 않아요", "IP 주소 원문", "Cloudflare Workers AI", "입력하지 마세요", "비공식"):
         assert must in page, must
-    assert "<script" not in page and "http://" not in page and "https://" not in page  # 스크립트·외부 요청 없음
+    assert page.count("<script") == 1 and '<script src="js/theme-boot.js"></script>' in page  # 화면 설정 적용 스크립트 하나만
+    assert "http://" not in page and "https://" not in page  # 외부 요청 없음
+    assert "localStorage" in page and "화면 설정" in page  # 저장소 사용(화면 설정만)을 밝힌다
     assert "privacy.html" in HTML  # 메인 화면에서 닿을 수 있다
     assert (
         not {"question", "answer", "text"} & ALLOWED_EXTRA
@@ -416,7 +427,7 @@ def test_main_page_tells_users_that_questions_go_to_an_overseas_ai_service() -> 
 
 
 def test_web_size_budget() -> None:
-    """첫 화면 전송량 목표(100KB 이하)의 원본 합계. 압축 전 기준이라 여유가 있어야 한다."""
+    """첫 화면 전송량 목표(120KB 이하)의 원본 합계. 압축 전 기준이다. 설정 창을 넣으며 100KB에서 올렸다."""
     other_pages = {
         "privacy.html",
         "terms.html",
@@ -435,7 +446,7 @@ def test_web_size_budget() -> None:
         )
         - hero_extra
     )
-    assert total < 100_000, total
+    assert total < 120_000, total
 
 
 def test_page_states_unofficial_and_has_the_five_example_buttons() -> None:
@@ -492,7 +503,10 @@ def test_legal_pages_exist_are_linked_from_the_main_page_and_match_the_project_l
     for name in ("privacy.html", "terms.html", "licenses.html"):
         page = (WEB / name).read_text(encoding="utf-8")
         assert name in HTML, name
-        assert "<script" not in page and "http://" not in page and "https://" not in page, name
+        assert page.count("<script") == 1 and '<script src="js/theme-boot.js"></script>' in page, (
+            name
+        )  # 화면 설정 적용 스크립트 하나만
+        assert "http://" not in page and "https://" not in page, name
         assert "비공식" in page
     licenses = (WEB / "licenses.html").read_text(encoding="utf-8")
     mit = (WEB.parent / "LICENSE").read_text(encoding="utf-8").strip()
@@ -527,3 +541,11 @@ def test_illustrations_are_disclosed_as_ai_generated() -> None:
     assert "AI로 생성한" in (WEB / "licenses.html").read_text(encoding="utf-8")
     for text in (HTML, js, (WEB / "licenses.html").read_text(encoding="utf-8")):
         assert "직접 그린" not in text and "직접 그렸" not in text
+
+
+def test_only_the_settings_files_touch_browser_storage_and_save_no_text() -> None:
+    """저장소를 쓰는 파일은 설정 저장 두 개뿐이고, 저장하는 값은 settings.js가 허용한 선택지뿐이다(질문·답은 저장하지 않는다)."""
+    users = {p.name for p in JS_FILES if "localStorage" in p.read_text(encoding="utf-8")}
+    assert users == STORAGE_FILES, users
+    store = (WEB / "js" / "settings-store.js").read_text(encoding="utf-8")
+    assert "normalize(" in store  # 저장 전에 허용된 값만 남긴다
