@@ -488,3 +488,42 @@ def test_edit_distance_long_inputs_are_fast() -> None:
     start = time.perf_counter()
     assert edit_distance("가" * 400, "나" * 400) == 400
     assert time.perf_counter() - start < 1.0
+
+
+# --------------------------------------------------------------------------- 조회 결과 요약과 열 이름(대화체 답변용)
+
+
+def test_summarize_table_is_computed_by_code_and_allows_its_numbers() -> None:
+    from decimal import Decimal
+
+    from app.chaesan.core.answer import find_unsupported_numbers, summarize_table
+
+    rows = [{"hour": h, "total_entries": v} for h, v in [(0, 316), (8, 20762), (9, 16804), (2, 165)]]
+    lines, nums = summarize_table(rows)
+    text = "\n".join(lines)
+    assert "합계 38,047" in text and "평균 9,511.8" in text
+    assert "가장 큰 값 20,762(hour=8)" in text and "가장 작은 값 165(hour=2)" in text
+    assert "큰 순서 3개: hour=8 20,762, hour=9 16,804, hour=0 316" in text
+    assert Decimal(38047) in nums and Decimal("9511.8") in nums
+    # 요약의 숫자는 숫자 대조가 허용하고, 요약에도 없는 숫자는 여전히 걸러낸다
+    allowed = [*rows, {"summary": [str(n) for n in nums]}]
+    assert find_unsupported_numbers("합계는 38,047대, 가장 많은 건 20,762대예요.", allowed) == []
+    assert find_unsupported_numbers("합계는 99,999대예요.", allowed) == ["99,999"]
+
+
+def test_summarize_table_skips_short_or_non_numeric_results() -> None:
+    from app.chaesan.core.answer import summarize_table
+
+    assert summarize_table([]) == ([], [])
+    assert summarize_table([{"a": 1, "b": 2}, {"a": 2, "b": 3}]) == ([], [])  # 3행 미만
+    assert summarize_table([{"a": "x"}, {"a": "y"}, {"a": "z"}]) == ([], [])  # 열이 하나
+    assert summarize_table([{"a": "x", "b": "p"}] * 3) == ([], [])  # 숫자 열이 없음
+    assert summarize_table([{"a": True, "b": False}] * 3) == ([], [])  # 불리언은 숫자가 아니다
+
+
+def test_column_labels_use_card_names_and_readable_aliases() -> None:
+    from app.chaesan.core.answer import column_labels
+
+    cols = [{"name": "hour", "ko": "시간대"}, {"name": "entries", "ko": "입차 수"}, {"name": "cars", "ko": "주차대수"}]
+    got = column_labels(cols, ["hour", "total_entries", "sum_cars", "n", "mystery", "total_unknown"])
+    assert got == {"hour": "시간대", "total_entries": "입차 수 합계", "sum_cars": "주차대수 합계", "n": "건수"}
