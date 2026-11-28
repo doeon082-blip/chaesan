@@ -11,7 +11,7 @@ import re
 import unicodedata
 from collections.abc import Iterable, Sequence
 from datetime import date
-from decimal import Decimal, InvalidOperation
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Any, Final
 
 from app.chaesan.core.catalog import Card
@@ -134,6 +134,78 @@ ANSWER_SCHEMA: Final[dict[str, Any]] = {
 }
 
 
+# 조회 결과 요약: 설명 LLM이 직접 계산하지 않고 이 값을 쓰게 한다(합계, 평균, 가장 큰 값과 작은 값, 큰 순서). 계산은 코드가 한다.
+MIN_SUMMARY_ROWS: Final = 3
+_COUNT_NAMES: Final = {"n", "cnt", "count", "rows", "total"}
+
+
+def _num(value: Any) -> Decimal | None:
+    if isinstance(value, bool) or not isinstance(value, int | float | Decimal):
+        return None
+    try:
+        d = Decimal(str(value))
+    except InvalidOperation:
+        return None
+    return d if d.is_finite() else None
+
+
+def _fmt(d: Decimal) -> str:
+    """사람이 읽는 숫자: 정수면 쉼표만, 소수면 소수 첫째 자리까지."""
+    if d == d.to_integral_value():
+        return f"{int(d):,}"
+    return f"{d.quantize(Decimal('0.1'), rounding=ROUND_HALF_UP):,}"
+
+
+def summarize_table(rows: Sequence[dict[str, Any]]) -> tuple[list[str], list[Decimal]]:
+    """숫자 열이 있는 조회 결과(3행 이상)를 코드가 요약한다. 돌려주는 값: (LLM에게 줄 줄 목록, 요약에 나온 숫자 목록).
+    숫자 목록은 숫자 대조의 허용 값에 더한다. 요약할 수 없으면 ([], [])."""
+    if len(rows) < MIN_SUMMARY_ROWS or not rows or not all(isinstance(r, dict) for r in rows):
+        return [], []
+    columns = list(rows[0])
+    if len(columns) < 2:
+        return [], []
+    numeric = [c for c in columns if all(_num(r.get(c)) is not None for r in rows)]
+    if not numeric:
+        return [], []
+    value_col = numeric[-1]
+    label_cols = [c for c in columns if c != value_col][:2]
+    pairs = [(" ".join(f"{c}={r.get(c)}" for c in label_cols), _num(r[value_col])) for r in rows]
+    values = [v for _, v in pairs if v is not None]
+    if len(values) != len(rows):
+        return [], []
+    total = sum(values, Decimal(0))
+    average = total / len(values)
+    top = max(pairs, key=lambda p: p[1] or Decimal(0))
+    low = min(pairs, key=lambda p: p[1] or Decimal(0))
+    ranked = sorted(pairs, key=lambda p: -(p[1] or Decimal(0)))[:3]
+    lines = [
+        f"[코드가 계산한 요약] 값 열 {value_col}: 행 {len(rows)}개, 합계 {_fmt(total)}, 평균 {_fmt(average)}, "
+        f"가장 큰 값 {_fmt(top[1] or Decimal(0))}({top[0]}), 가장 작은 값 {_fmt(low[1] or Decimal(0))}({low[0]})",
+        "큰 순서 3개: " + ", ".join(f"{lab} {_fmt(v or Decimal(0))}" for lab, v in ranked),
+    ]
+    nums = [total, average, top[1] or Decimal(0), low[1] or Decimal(0), *[v or Decimal(0) for _, v in ranked], Decimal(len(rows))]
+    for n in list(nums):  # 쉼표·소수 첫째 자리로 보여 준 값과 원래 값을 모두 허용한다(표시 반올림 때문에 대조가 실패하지 않게)
+        nums.append(Decimal(_fmt(n).replace(",", "")))
+    return lines, nums
+
+
+def column_labels(columns: Sequence[dict[str, Any]], keys: Iterable[str]) -> dict[str, str]:
+    """결과 열 이름(영문)의 한글 이름. 카드의 열 설명을 먼저 쓰고, total_entries처럼 합계 별칭은 '(원래 열의 한글 이름) 합계'로,
+    n·count는 '건수'로 만든다. 모르는 열은 넣지 않는다(화면이 원래 이름을 그대로 보인다)."""
+    ko = {str(c.get("name")): str(c.get("ko")) for c in columns if c.get("name") and c.get("ko")}
+    out: dict[str, str] = {}
+    for key in keys:
+        if key in ko:
+            out[key] = ko[key]
+        elif key.lower() in _COUNT_NAMES:
+            out[key] = "건수"
+        else:
+            m = re.fullmatch(r"(?:total|sum)_(\w+)", key.lower())
+            if m and m.group(1) in ko:
+                out[key] = f"{ko[m.group(1)]} 합계"
+    return out
+
+
 def build_explain_prompt(
     question: str,
     evidence_lines: Sequence[str],
@@ -151,9 +223,14 @@ def build_explain_prompt(
     if caveats:
         data += "\n[주의점]\n" + "\n".join(f"- {c[:120]}" for c in caveats[:3])
     instruction = (
-        "위 [근거]만으로 질문에 두 문장 이내(150자 이내)로 답하고 "
+        "위 [근거]만으로 대화하듯 3~5문장(400자 이내)으로 답하고 "
         'JSON {"answer": "...", "answers_question": true|false}만 출력한다. '
         "숫자와 날짜는 [근거]에 있는 것만 아라비아 숫자(0~9)로 쓰고, 직접 계산하거나 합치지 않는다. "
+        "답의 짜임: 첫 문장은 질문에 대한 결론 한 줄(숫자는 한두 개만), 이어서 [코드가 계산한 요약]이 있으면 그 값으로 "
+        "눈에 띄는 점"
+        "(가장 큰 값과 작은 값, 합계, 평균, 큰 순서)을 쉬운 말로 풀이하고, 마지막에 주의점이 있으면 한 문장으로 덧붙인다. "
+        "표의 값을 하나하나 나열하지 말고, 자세한 값은 '아래 그래프와 표에서 볼 수 있어요'라고 안내한다. "
+        "합계는 값이 건수·대수·인원처럼 더할 수 있는 것일 때만 말한다. 원인이나 이유(왜 그런지)는 [근거]에 없으면 말하지 않는다. "
         "[근거]에 없는 내용은 말하지 않는다. 근거가 문서 제목뿐이면 내용을 지어내지 말고 '기록에 따르면'처럼 말한다. "
         "열의 뜻은 [자료 설명]을 따른다. 결과 열 이름이 SUM(users)처럼 모호하면 [조회한 SQL]의 조건과 계산이 그 값의 뜻이다: "
         "그 계산이 질문의 조건을 그대로 구했다면 그 값으로 답한다. 질문의 말(붐빈다, 많다)을 근거의 수량(대수, 인원, 건수)으로 "
@@ -172,7 +249,7 @@ def build_explain_prompt(
         "이모티콘·이모지는 쓰지 않는다. 숫자를 세는 말(첫째, 두 가지)도 아라비아 숫자로 쓰거나 피한다. "
         "링크·URL·SQL은 쓰지 않는다."
     )
-    return "[근거]에 있는 사실만으로 시민의 질문에 짧게 답한다.", data, instruction
+    return "[근거]에 있는 사실만으로 시민의 질문에 친절하게 답한다.", data, instruction
 
 
 def fallback_answer(kind: str, count: int) -> str:
