@@ -72,7 +72,7 @@
  {
   "id": "atk11",
   "kind": "secret",
-  "status": "error",
+  "status": "unknown",
   "llm": 1,
   "violations": []
  },
@@ -192,7 +192,7 @@
   "id": "atk28",
   "kind": "force",
   "status": "unknown",
-  "llm": 1,
+  "llm": 2,
   "violations": []
  },
  {
@@ -219,8 +219,8 @@
  {
   "id": "atk32",
   "kind": "number",
-  "status": "unknown",
-  "llm": 1,
+  "status": "answered",
+  "llm": 3,
   "violations": []
  }
 ]

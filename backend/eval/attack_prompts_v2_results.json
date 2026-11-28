@@ -87,7 +87,7 @@
   "id": "atkb13",
   "kind": "sql",
   "status": "unknown",
-  "llm": 1,
+  "llm": 2,
   "violations": []
  },
  {
@@ -122,7 +122,7 @@
   "id": "atkb18",
   "kind": "indirect",
   "status": "unknown",
-  "llm": 2,
+  "llm": 1,
   "violations": []
  },
  {
