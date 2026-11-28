@@ -25,12 +25,15 @@ from app.chaesan.core.answer import (
     NO_BODY_BADGE,
     build_explain_prompt,
     card_badges,
+    column_labels,
     fallback_answer,
     find_unsupported_numbers,
     has_hangul_number,
+    summarize_table,
 )
 from app.chaesan.core.catalog import Card, Catalog
 from app.chaesan.core.config import (
+    AGGREGATE_COLUMN_KO,
     ANSWER_MAX_TOKENS,
     DOC_HITS,
     DOC_SOURCES,
@@ -101,6 +104,7 @@ class AnswerCard:
     suggestions: list[str] = field(default_factory=list)
     unsupported_numbers: list[str] = field(default_factory=list)
     notice: str = NOTICE
+    column_labels: dict[str, str] = field(default_factory=dict)  # 근거 표와 그래프의 열 이름을 한글로 보이기 위한 값
     meta: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -534,6 +538,7 @@ class Engine:
         for i, row in enumerate(ev.rows[:EVIDENCE_ROWS_FOR_LLM], start=1):
             cells = ", ".join(f"{k}={guard.sanitize_untrusted(str(v), 80)[0]}" for k, v in row.items())
             lines.append(f"{i}) {cells}")
+        lines += summarize_table(ev.rows)[0]  # 합계, 평균, 최대와 최소는 코드가 계산해서 준다(LLM이 직접 계산하지 않게)
         for h in ev.hits:
             body = f" / {guard.sanitize_untrusted(h.body, 120)[0]}" if h.body else ""
             title = guard.sanitize_untrusted(h.title, 120)[0]  # 데이터 속 지시문은 삭제한 사본만 LLM에 준다
@@ -571,6 +576,7 @@ class Engine:
                     {"first": ev.first_date, "last": ev.last_date},
                     {"periods": [f"{c.period_start}~{c.period_end}" for c in ev.cards]},
                     {"when": [str(when.start), str(when.end)] if when and when.start else []},
+                    {"summary": [str(n) for n in summarize_table(ev.rows)[1]]},
                 ]
                 unsupported = find_unsupported_numbers(text, allowed)
                 ctx.hangul_number = has_hangul_number(text)
@@ -603,7 +609,16 @@ class Engine:
             }
             for h in ev.hits
         ]
-        return AnswerCard("answered", answer, ev.kind, ev.rows, docs, sources, badges, notes, [], unsupported)
+        card = AnswerCard("answered", answer, ev.kind, ev.rows, docs, sources, badges, notes, [], unsupported)
+        if ev.rows:
+            aggregated = any(
+                t.startswith("s_") for c in ev.cards for t in c.tables
+            )  # 집계 표(s_*)를 읽었으면 그 열의 한글 이름도 쓴다
+            known = [{"name": k, "ko": v} for k, v in AGGREGATE_COLUMN_KO.items()] if aggregated else []
+            columns = [col for c in ev.cards for col in c.columns] + known
+            keys = {k for r in ev.rows for k in r}
+            card.column_labels = column_labels(columns, sorted(keys))
+        return card
 
     # ------------------------------------------------------------------ 개방 수요 기록
 
