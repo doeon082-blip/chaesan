@@ -65,7 +65,7 @@ test("열은 모든 행의 열 이름 합집합(최대 12개), 빈 행·객체 �
 });
 
 test("서버의 모든 status를 표시하고, 모르는 값은 오류로", () => {
-  for (const status of ["answered", "unknown", "clarify", "planned", "blocked", "error"]) {
+  for (const status of ["answered", "info", "unknown", "clarify", "planned", "blocked", "error"]) {
     assert.equal(toViewModel({ ...base, status }).status, status);
   }
   assert.equal(toViewModel({ ...base, status: "weird" }).status, "error");
@@ -188,4 +188,11 @@ test("다시 시도는 잠깐의 문제에만 권한다(차단·길이·한도�
 test("한도 안내는 서버가 준 문장을 쓴다(분당 제한과 하루 한도의 안내가 다르다)", () => {
   assert.equal(failureViewModel("rate", "오늘 받을 수 있는 질문을 모두 썼어요.").answer, "오늘 받을 수 있는 질문을 모두 썼어요.");
   assert.ok(failureViewModel("rate").answer.includes("예시 질문")); // 서버 문장이 없으면 기본 문구
+});
+
+test("안내(info) 카드는 답변 라벨 대신 안내 라벨을 쓰고 출처 없이도 정상이다", () => {
+  const vm = toViewModel({ status: "info", answer: "안녕하세요", sources: [], documents: [], evidence_rows: [] });
+  assert.equal(vm.label, "안내");
+  assert.equal(vm.tone, "ok");
+  assert.equal(vm.sources.length + vm.documents.length, 0);
 });
