@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Final, Literal
 
+from app.chaesan.core import josa as particles
 from app.chaesan.core.typo import edit_distance, to_jamo
 
 type JamoFn = Callable[[str], str]
@@ -95,7 +96,9 @@ class Correction:
 
     def describe(self) -> str:
         """답변에 밝힐 문장. 고친 단어를 반드시 보여 준다."""
-        return f"'{self.original}'을(를) '{self.corrected}'(으)로 읽었어요"
+        eul = particles.particle(self.original, "을/를")
+        euro = particles.particle(self.corrected, "으로/로")
+        return f"'{self.original}'{eul} '{self.corrected}'{euro} 읽었어요"
 
 
 @dataclass(frozen=True, slots=True)
