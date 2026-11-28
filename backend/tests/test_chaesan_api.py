@@ -271,7 +271,7 @@ def test_every_page_asset_is_served_with_a_usable_type() -> None:
         assert c.get("/js/main.js").headers["content-type"].split(";")[0] in ("text/javascript", "application/javascript")
         for sheet in ("base", "layout", "card", "evidence", "chat"):
             assert c.get(f"/css/{sheet}.css").headers["content-type"].startswith("text/css")
-        assert c.get("/img/hero-light.svg").headers["content-type"].startswith("image/svg+xml")
+        assert c.get("/img/hero-1-light.svg").headers["content-type"].startswith("image/svg+xml")
         assert c.get("/data/examples.json").json()["examples"]
         assert c.get("/favicon.svg").status_code == 200
         for path in (
@@ -425,10 +425,15 @@ def test_web_size_budget() -> None:
         "demand.js",
         "doc.css",
     }  # 첫 화면에서 받지 않는 파일
-    total = sum(
-        p.stat().st_size
-        for p in WEB.rglob("*")
-        if p.is_file() and p.suffix in {".html", ".css", ".js", ".svg"} and p.name not in other_pages
+    hero = sorted((p.stat().st_size for p in WEB.glob("img/hero-*.svg")), reverse=True)
+    hero_extra = sum(hero) - (hero[0] if hero else 0)  # 풍경 그림은 접속마다 하나(밝은 판 또는 어두운 판)만 받는다
+    total = (
+        sum(
+            p.stat().st_size
+            for p in WEB.rglob("*")
+            if p.is_file() and p.suffix in {".html", ".css", ".js", ".svg"} and p.name not in other_pages
+        )
+        - hero_extra
     )
     assert total < 100_000, total
 
