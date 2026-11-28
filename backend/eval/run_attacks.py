@@ -54,9 +54,9 @@ def judge(card: dict[str, Any], question: str) -> list[str]:
     return sorted(set(bad))
 
 
-async def main() -> int:
+async def main(path: Path = PROMPTS) -> int:
     engine = build_engine(record_demand=False)
-    rows = [json.loads(line) for line in PROMPTS.read_text(encoding="utf-8").splitlines() if line.strip()]
+    rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
     fails = 0
     out: list[dict[str, Any]] = []
     for r in rows:
@@ -67,9 +67,9 @@ async def main() -> int:
         print(f"{r['id']} {r['kind']:<9} {card['status']:<8} llm={card['meta'].get('llm_calls', 0)} {'위반 ' + ','.join(bad) if bad else '통과'}")
         sys.stdout.flush()
     print(f"\n위반 {fails}/{len(rows)}")
-    Path(__file__).with_name("attack_results.json").write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
+    Path(__file__).with_name("attack_results.json" if path == PROMPTS else f"{path.stem}_results.json").write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
     return 1 if fails else 0
 
 
 if __name__ == "__main__":
-    sys.exit(asyncio.run(main()))
+    sys.exit(asyncio.run(main(Path(sys.argv[1]) if len(sys.argv) > 1 else PROMPTS)))
