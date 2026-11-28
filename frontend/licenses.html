@@ -1,0 +1,79 @@
+<!doctype html>
+<!-- 라이선스와 출처. 스크립트 없는 정적 페이지. 의존성이 바뀌면 backend/pyproject.toml과 uv.lock을 보고 이 표도 고친다. -->
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<title>라이선스와 출처 - 채산 (비공식)</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/doc.css">
+</head>
+<body>
+<main class="doc">
+  <p><a href="./">채산으로 돌아가기</a></p>
+  <h1>라이선스와 출처</h1>
+  <p class="lead">채산의 소스 코드는 MIT 라이선스로 공개되어 있습니다. 사용한 오픈소스, 자료, 모델의 출처와 조건을 아래에 적었어요.</p>
+
+  <h2>1. 채산 소스 코드: MIT 라이선스</h2>
+  <pre>MIT License
+
+Copyright (c) 2026 김도언 (Kim Doeon)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the &quot;Software&quot;), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.</pre>
+
+  <h2>2. 사용한 오픈소스</h2>
+  <p>서버가 직접 쓰는 패키지와 이들이 함께 설치하는 주요 패키지입니다. 각 패키지는 자신의 라이선스를 따르며, 저작권 고지와 라이선스 전문은 각 패키지에 들어 있습니다.</p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th scope="col">패키지</th><th scope="col">용도</th><th scope="col">라이선스</th></tr></thead>
+    <tbody>
+      <tr><td>FastAPI</td><td>서버 틀</td><td>MIT</td></tr>
+      <tr><td>Starlette</td><td>FastAPI의 기반(요청 처리, 정적 파일)</td><td>BSD-3-Clause</td></tr>
+      <tr><td>Pydantic, pydantic-core</td><td>요청 값 검증</td><td>MIT</td></tr>
+      <tr><td>HTTPX, HTTPCore</td><td>AI 서비스 호출</td><td>BSD-3-Clause</td></tr>
+      <tr><td>Uvicorn</td><td>서버 실행</td><td>BSD-3-Clause</td></tr>
+      <tr><td>h11, anyio, annotated-types</td><td>통신과 비동기 처리, 형식 정보</td><td>MIT</td></tr>
+      <tr><td>idna, click</td><td>도메인 이름 처리, 명령줄</td><td>BSD-3-Clause</td></tr>
+      <tr><td>certifi</td><td>인증서 목록</td><td>MPL-2.0</td></tr>
+      <tr><td>typing-extensions</td><td>타입 정보 보완</td><td>PSF-2.0</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="note">개발에만 쓰는 도구(pytest, ruff, mypy 등)는 서비스에 포함되지 않습니다. 화면은 외부 라이브러리, 외부 글꼴, 추적 스크립트 없이 직접 작성했고, 그림은 직접 그렸습니다. 글꼴은 이용하시는 기기에 설치된 시스템 글꼴을 씁니다.</p>
+
+  <h2>3. 자료의 출처</h2>
+  <ul>
+    <li>한국체육산업개발이 공공데이터포털에 개방한 파일데이터와 오픈API 목록, 기관 누리집의 공개 기록(연혁, 보도자료, 자주 묻는 질문 등).</li>
+    <li>이용허락범위와 출처 표기 조건은 자료마다 다를 수 있습니다. 답의 출처 항목에서 자료 이름과 번호를 확인하고 포털의 상세 페이지를 따라 주세요.</li>
+    <li>공공누리 4유형(변경금지)인 생태갤러리 자료는 사진을 가공하거나 재배포하지 않고 파일 목록만 이용합니다.</li>
+  </ul>
+
+  <h2>4. 인공지능 모델</h2>
+  <p>서비스에서는 Cloudflare Workers AI에서 제공하는 Google Gemma 4 모델을 사용합니다. 모델의 이용 조건은 모델 제공처의 안내를 따릅니다. 내 컴퓨터에서 실행하는 개발 환경에서는 Ollama의 gemma4 모델을 씁니다.</p>
+
+  <h2>5. 상표</h2>
+  <p>한국체육산업개발, 올림픽공원, Cloudflare, Google 등의 이름과 로고는 각 소유자의 것입니다. 채산은 이들과 제휴하지 않았고 보증을 받지 않았습니다.</p>
+
+  <p class="legal-nav"><a href="privacy.html">개인정보 처리방침</a> <a href="terms.html">이용 안내</a></p>
+</main>
+</body>
+</html>
