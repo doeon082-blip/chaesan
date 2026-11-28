@@ -16,6 +16,7 @@ js/api.js               서버 호출(POST api/chaesan/ask), 30초 제한, 오�
 js/composer.js          아래에 붙은 입력창: Enter 전송, 한글 조합 중 Enter 무시, 글자 수
 js/font-size.js         글자 크기 조절(기본, 크게, 아주 크게). 저장하지 않으며 문서 루트의 data-size만 바꿈
 js/demand.js            기관 담당자용 개방 수요 요약 화면 스크립트(demand.html에서만 불러옴, 접근 키는 저장하지 않음)
+js/hero.js              첫 화면 풍경 그림을 접속마다 5장 중 하나로 고름(외부 사진 없음)
 js/placeholder.js       입력창의 흐린 예시 문구(예시 질문을 4초마다 돌려 보여 줌, 입력값이 아니라 전송되거나 저장되지 않음)
 js/render.js            render(state): 대화 영역을 통째로 다시 그림
 js/scroll.js            새 메시지가 생겼을 때의 스크롤(긴 답은 처음부터)
@@ -28,7 +29,7 @@ js/view-model.js        view-model/ 입구
 js/view-model/          서버 응답을 화면 값으로(DOM 없음): answer(숫자 미확인이면 답을 숨김), table(표, 그래프 값),
                         documents, sources, failure, follow-ups, constants, guards
 js/lib/                 dom(textContent만 쓰는 요소 생성) / safe-url(https+허용 도메인) / format / lane / mode
-img/                    직접 그린 공원 일러스트(밝은 판과 어두운 판), 갈래 아이콘, 로고
+img/                    직접 그린 올림픽공원 풍경 5장(밝은 판과 어두운 판, hero-N-light/dark.svg), 갈래 아이콘, 로고
 data/examples.json      실제 엔진이 낸 미리 계산한 답 10개(backend/eval/build_examples.py가 생성)
 tests/                  node --test 시험(링크 검사, 값 정리, 서버 호출, 상태, 예비 모드)
 ```
