@@ -1,4 +1,4 @@
-// 첫 화면의 풍경 그림: 올림픽공원의 장소 5곳을 직접 그린 그림 중 접속할 때마다 하나를 고른다(서버나 외부 사진 없이, 저작권 문제 없음).
+// 첫 화면의 풍경 그림: 올림픽공원의 장소 5곳을 AI로 생성한 일러스트 중 접속할 때마다 하나를 고른다(서버나 외부 사진 없이). 화면에 AI 생성임을 밝힌다.
 // 밝은 판과 어두운 판을 파일로 따로 둔다(서버 CSP가 SVG 안의 인라인 style을 막으므로 속성만 쓴 그림).
 
 export const SCENES = Object.freeze([
@@ -26,7 +26,7 @@ export function applyHero(doc, scene = pickScene()) {
   if (!source || !img) return scene;
   source.setAttribute("srcset", pathOf(scene, "dark"));
   img.setAttribute("src", pathOf(scene, "light"));
-  img.setAttribute("alt", `올림픽공원의 ${scene.name}을 직접 그린 그림`);
-  if (caption) caption.textContent = `오늘의 풍경: ${scene.name}. 직접 그린 그림이에요.`;
+  img.setAttribute("alt", `AI로 생성한 올림픽공원 ${scene.name} 일러스트`);
+  if (caption) caption.textContent = `오늘의 풍경: ${scene.name}. AI로 생성한 일러스트입니다.`;
   return scene;
 }
