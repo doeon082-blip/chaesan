@@ -27,6 +27,8 @@ body { display: flex; flex-direction: column; }
 .trust li { display: flex; flex-direction: column; padding: 10px 14px; border-radius: 14px; background: var(--brand-soft); border-left: 4px solid var(--brand); }
 .trust b { font-size: .95rem; }
 .trust span { color: var(--sub); font-size: .86rem; }
+.send-note { margin: 14px 2px 0; color: var(--sub); font-size: .84rem; line-height: 1.55; }
+.send-note a { color: inherit; }
 
 .section-label { margin: 28px 4px 10px; font-size: .88rem; color: var(--sub); font-weight: 700; letter-spacing: 0; }
 .suggestions { display: grid; gap: 10px; }
