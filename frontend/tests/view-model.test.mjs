@@ -134,8 +134,8 @@ test("막대 그래프를 그리지 않는 경우: 열 1개, 문자만 있는 �
 test("이름 칸은 값 열을 뺀 앞의 두 열을 합친다", () => {
   const rows = Array.from({ length: 3 }, (_, i) => ({ year: 2024, month: i + 1, place: "p", count: 10 * (i + 1) }));
   const c = toViewModel({ ...base, evidence_rows: rows }).table.chart;
-  assert.equal(c.labelColumn, "year · month");
-  assert.equal(c.bars[0].label, "2024 · 1");
+  assert.equal(c.labelColumn, "year, month");
+  assert.equal(c.bars[0].label, "2024, 1");
 });
 
 test("처음 보기는 그래프(가능하면) 아니면 표", () => {
@@ -204,4 +204,21 @@ test("AI가 쓴 답에만 AI 작성 표시가 켜진다", () => {
   assert.equal(toViewModel({ status: "answered", answer: "a", badges: ["AI 없이 찾은 결과"] }).aiWritten, false);
   assert.equal(toViewModel({ status: "answered", answer: "a", unsupported_numbers: ["9"] }).aiWritten, false);
   for (const status of ["unknown", "info", "clarify", "planned", "blocked", "error"]) assert.equal(toViewModel({ status, answer: "a" }).aiWritten, false, status);
+});
+
+test("서버가 준 한글 열 이름이 표 머리말과 그래프 제목에 쓰이고, 모르는 열은 원래 이름", () => {
+  const rows = [{ hour: 1, total_entries: 5 }, { hour: 2, total_entries: 9 }, { hour: 3, total_entries: 2 }];
+  const vm = toViewModel({ status: "answered", answer: "a", evidence_rows: rows, column_labels: { hour: "시간대", total_entries: "입차 수 합계", evil: 5 } });
+  assert.deepEqual(vm.table.headers, ["시간대", "입차 수 합계"]);
+  assert.equal(vm.table.chart.labelColumn, "시간대");
+  assert.equal(vm.table.chart.valueColumn, "입차 수 합계");
+  assert.deepEqual(vm.table.columns, ["hour", "total_entries"]); // 값 서식에는 원래 열 이름을 쓴다
+  const plain = toViewModel({ status: "answered", answer: "a", evidence_rows: rows, column_labels: "x" });
+  assert.deepEqual(plain.table.headers, ["hour", "total_entries"]);
+});
+
+test("대화체의 긴 답은 근거 표가 있어도 줄이지 않는다(420자까지)", () => {
+  const rows = [{ a: 1, b: 2 }];
+  assert.equal(isLongAnswer(toViewModel({ status: "answered", answer: "가".repeat(300), evidence_rows: rows })), false);
+  assert.equal(isLongAnswer(toViewModel({ status: "answered", answer: "가".repeat(430), evidence_rows: rows })), true);
 });
