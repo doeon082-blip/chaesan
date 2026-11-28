@@ -402,6 +402,18 @@ def test_privacy_page_matches_what_the_server_really_records() -> None:
     assert r.status_code == 200 and "script-src 'self'" in r.headers["content-security-policy"]
 
 
+def test_main_page_tells_users_that_questions_go_to_an_overseas_ai_service() -> None:
+    """국외 이전 고지가 첫 화면에도 있고, 개인정보 입력 금지 안내와 안내 페이지 링크가 함께 있어야 한다."""
+    for must in (
+        "Cloudflare Workers AI",
+        "해외 서버",
+        "개인정보는 입력하지 마세요",
+        'class="send-note"',
+        "질문 전송과 개인정보 안내",
+    ):
+        assert must in HTML, must
+
+
 def test_web_size_budget() -> None:
     """첫 화면 전송량 목표(100KB 이하)의 원본 합계. 압축 전 기준이라 여유가 있어야 한다."""
     total = sum(p.stat().st_size for p in WEB.rglob("*") if p.is_file() and p.suffix in {".html", ".css", ".js", ".svg"})
