@@ -38,6 +38,7 @@ FAKE = {
     ("수양장", "수영장"): 1,
     ("수양장", "수상장"): 1,  # 후보가 둘 → 되묻기
     ("수연징", "수영장"): 2,  # 거리 2 → 되묻기
+    ("테니수징", "테니스장"): 2,  # 4글자 낱말의 거리 2 → 되묻기
     ("수연짐", "수영장"): 3,  # 거리 3 → 그대로
 }
 
@@ -95,8 +96,8 @@ def test_ambiguous_candidates_ask_instead_of_guessing() -> None:
 
 
 def test_distance_two_asks_and_distance_three_leaves_alone() -> None:
-    r = make().correct("수연징 시간")
-    assert r.text == "수연징 시간" and r.suggestions[0].candidates == ("수영장",)
+    r = make().correct("테니수징 시간")
+    assert r.text == "테니수징 시간" and r.suggestions[0].candidates == ("테니스장",)
     r = make().correct("수연짐 시간")
     assert r.text == "수연짐 시간" and not r.corrections and not r.suggestions
 
@@ -246,3 +247,19 @@ def test_hada_rule_with_adversarial_distance_function() -> None:
     always = Corrector(_HADA_VOCAB, jamo=lambda s: s, distance=lambda a, b: 1)  # 모든 낱말이 후보와 1칸 차이라고 우기는 극단
     assert not always.correct("주차한").corrections
     assert not always.correct("수영하는").corrections
+
+
+def test_three_letter_words_are_not_asked_at_distance_two() -> None:
+    """3글자 낱말은 자모 2개 차이로 되묻지 않는다('올라온'→'온라인' 같은 오탐 방지). 거리 1은 그대로 고친다."""
+    r = make().correct("수연징 시간")
+    assert r.text == "수연징 시간" and not r.suggestions and not r.corrections
+    assert make().correct("수영징 시간").text == "수영장 시간"
+
+
+def test_short_suffix_after_a_long_known_word_is_not_a_typo() -> None:
+    """긴 사전 낱말 뒤에 짧은 글자가 붙은 꼴(미사경정공원내)은 되묻지 않고, 짧은 낱말 뒤의 오타(테니스짱)는 여전히 고친다."""
+    vocab = Vocab({"미사경정공원": 9, "테니스장": 30}, {})
+    spy = Spy()
+    r = Corrector(vocab, jamo=lambda s: s, distance=spy).correct("미사경정공원내 조정호")
+    assert r.text == "미사경정공원내 조정호" and not r.suggestions and not r.corrections
+    assert make().correct("테니스짱 예약").text == "테니스장 예약"

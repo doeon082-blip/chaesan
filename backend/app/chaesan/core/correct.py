@@ -28,6 +28,8 @@ type DistanceFn = Callable[[str, str], int]
 # ---- 확신도 기준값. 값을 정한 근거와 측정 결과는 eval/calibrate_typo.py와 CLAUDE.md '설계 결정'에 있다 ----
 HIGH_MAX_DISTANCE: Final = 1  # 자모 1개 차이이고 후보가 하나뿐이면 고친다(+ 고쳤다고 답에 표시)
 ASK_MAX_DISTANCE: Final = 2  # 자모 2개 이내이거나 후보가 여럿이면 고치지 않고 되묻는다
+ASK_MIN_STEM: Final = 4  # 자모 2개 차이로 되묻는 것은 4글자 이상 낱말만(3글자는 '올라온'→'온라인'처럼 멀쩡한 말을 되묻는다)
+SUFFIX_MAX: Final = 2  # 사전 낱말 뒤에 이만큼까지 붙은 글자(미사경정공원내, 올림픽공원앞)는 한 낱말 + 붙임으로 본다
 MIN_STEM: Final = 3  # 이보다 짧은 낱말은 오타로 보지 않는다(2글자는 다른 낱말과 너무 가깝다)
 LENGTH_SLACK: Final = 1  # 글자 수가 이만큼 넘게 다른 어휘는 후보로 보지 않는다
 MAX_SUGGESTIONS: Final = 3
@@ -150,6 +152,11 @@ class Corrector:
                 return full + josa, Correction(stem, full, "abbreviation")
             if stem in self._vocab.words or stem in self._vocab.known:
                 return token, None
+        for stem, _ in splits:  # 사전 낱말(4글자 이상) 바로 뒤에 짧은 글자가 붙은 꼴은 오타가 아니다
+            for k in range(1, SUFFIX_MAX + 1):
+                head = stem[:-k]
+                if len(head) >= 4 and (head in self._vocab.words or head in self._vocab.known):
+                    return token, None
         scored: dict[str, tuple[int, str]] = {}  # 후보 어휘 → (최소 거리, 그때의 어간)
         for stem, _ in splits:
             if len(stem) < MIN_STEM:
@@ -165,7 +172,9 @@ class Corrector:
             return token, None
         top = min(d for d, _ in scored.values())
         ranked = sorted((w for w, (d, _) in scored.items() if d == top), key=lambda w: (-self._vocab.words[w], w))
-        stem = scored[ranked[0]][1]  # 고르는 어휘와 같은 어간을 쓴다(어간이 다르면 조사가 엉뚱하게 붙거나 사라진다)
+        stem = scored[ranked[0]][1]
+        if top > HIGH_MAX_DISTANCE and len(stem) < ASK_MIN_STEM:  # 짧은 낱말은 자모 2개 차이로 되묻지 않는다
+            return token, None  # 고르는 어휘와 같은 어간을 쓴다(어간이 다르면 조사가 엉뚱하게 붙거나 사라진다)
         if top <= HIGH_MAX_DISTANCE and len(ranked) == 1:  # ③ 확신이 높다: 고친다
             return ranked[0] + token[len(stem) :], Correction(stem, ranked[0], "typo")
         return token, Suggestion(stem, tuple(ranked[:MAX_SUGGESTIONS]))  # 중간: 고치지 않고 되묻는다
