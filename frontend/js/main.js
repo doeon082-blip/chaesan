@@ -1,13 +1,13 @@
 // 시작점: 상태를 만들고, 조각들(입력창·그리기·스크롤·예시)을 연결하고, 첫 화면을 그린다.
-// 질문 원문은 localStorage 등 어디에도 저장하지 않는다(기획서의 '원문 비저장'). 대화 기록은 이 페이지의 메모리에만 있다.
+// 질문 원문은 브라우저 저장소를 포함해 어디에도 저장하지 않는다(기획서의 '원문 비저장'). 대화 기록은 이 페이지의 메모리에만 있다.
 
 import { askServer } from "./api.js";
 import { canCopyToClipboard, copyAnswer } from "./clipboard.js";
 import { createComposer } from "./composer.js";
 import { loadExamples } from "./examples.js";
-import { createFontSize } from "./font-size.js";
-import { applyHero } from "./hero.js";
+import { applyHero, setHeroTheme } from "./hero.js";
 import { startRotatingHint } from "./placeholder.js";
+import { initSettings } from "./settings-ui.js";
 import { renderSuggestions, renderThread } from "./render.js";
 import { scrollForNew } from "./scroll.js";
 import { addAnswer, addQuestion, clearChat, createStore, initialState, setStep, setView, toggleAnswer, toggleRows } from "./state.js";
@@ -27,8 +27,24 @@ const store = createStore(initialState({ offline }));
 const isBusy = () => store.get().phase === "loading";
 let examples = [];
 const hint = startRotatingHint($("q"));
-createFontSize(document.documentElement, $("size-ctl"));
 applyHero(document);
+initSettings(
+  {
+    root: document.documentElement,
+    dialog: $("settings"),
+    form: $("settings-form"),
+    openButton: $("settings-open"),
+    closeButton: $("settings-close"),
+    resetButton: $("settings-reset"),
+    toggleButton: $("theme-toggle"),
+  },
+  {
+    onChange: (settings) => {
+      setHeroTheme(document, settings.theme); // 그림의 밝은 판과 어두운 판
+      hint.setRotating(settings.hints === "on");
+    },
+  },
+);
 let timers = [];
 let shown = 0; // 마지막으로 그린 메시지 수(새 메시지가 생겼을 때만 스크롤하려고)
 
