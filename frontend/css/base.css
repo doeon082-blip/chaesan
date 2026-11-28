@@ -10,6 +10,7 @@
   --surface-2: #efebdd;
   --ink: #1d2a24;
   --sub: #55625a;
+  --faint: #667169; /* 하단 안내용 더 옅은 회색(바탕 대비 4.5:1 이상, 테스트가 확인) */
   --line: #ddd8c8;
   --brand: #1f5f46;
   --brand-ink: #ffffff;
@@ -35,6 +36,7 @@
     --surface-2: #1c2d26;
     --ink: #e8efe9;
     --sub: #a2b1a7;
+    --faint: #869489;
     --line: #28392f;
     --brand: #62d1a2;
     --brand-ink: #062419;
