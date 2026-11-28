@@ -451,5 +451,5 @@ def test_frontend_node_tests_pass() -> None:
     node = shutil.which("node")
     if node is None:
         pytest.skip("node 없음")
-    proc = subprocess.run([node, "--test", "tests/"], cwd=WEB, capture_output=True, text=True, timeout=120, check=False)
+    proc = subprocess.run([node, "--test"], cwd=WEB, capture_output=True, text=True, timeout=120, check=False)
     assert proc.returncode == 0, proc.stdout[-2000:] + proc.stderr[-1000:]
