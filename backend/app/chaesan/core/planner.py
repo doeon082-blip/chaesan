@@ -76,11 +76,13 @@ def rank_cards(question: str, catalog: Catalog, *, limit: int = MAX_CANDIDATES) 
     q_words = {w for w in q_words if len(w) >= 3 and w not in GENERIC}  # 겹침 점수는 3글자 이상 낱말만(질문 말투가 섞이지 않게)
     scored: list[Candidate] = []
     loaded_terms: set[str] = set()
+    loaded_pools: list[str] = []  # 적재된 카드의 이름·설명·예시 질문(squash): 장소·주제 낱말이 이미 다루어지는지 본다
     for card in catalog.loaded():
         terms = name_terms(card)
         loaded_terms.update(terms)
         direct_hits = sum(1 for t in terms if t in q)
         pool = squash_text(" ".join([card.name, card.summary or "", *card.example_questions]))
+        loaded_pools.append(pool)
         overlap = sum(1 for w in q_words if w in pool)
         if direct_hits == 0 and overlap == 0:
             continue
@@ -106,8 +108,12 @@ def rank_cards(question: str, catalog: Catalog, *, limit: int = MAX_CANDIDATES) 
         for card in catalog.cards.values():
             if card.loaded:
                 continue
-            distinct = [t for t in name_terms(card) if t not in loaded_terms]
-            if any(t in q for t in distinct):
+            # 연결 전 카드만의 낱말이어야 한다. 적재된 카드가 이미 다루는 장소·주제 이름(예: 미사경정공원)이 질문에 있다고
+            # 그 낱말이 이름에 들어 있는 연결 전 API(예: 유실물 정보)로 보내면, 답이 있는 질문을 '연결 예정'으로 끝낸다.
+            distinct = [t for t in name_terms(card) if t not in loaded_terms and not any(t in pool for pool in loaded_pools)]
+            if any(
+                len(t) >= 3 and t in q for t in distinct
+            ):  # 2글자 낱말(예약·현황 …)은 너무 흔해 '연결 예정' 판정에 쓰지 않는다
                 planned.append(card)
     top = scored[:limit]
     fallback = False

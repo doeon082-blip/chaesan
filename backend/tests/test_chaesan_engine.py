@@ -472,6 +472,9 @@ def test_rank_cards(env: SimpleNamespace) -> None:
     assert len(big.candidates) <= 5  # 큰 묶음(스포츠센터 강좌 7개)은 형제를 모두 넣지 않는다
     r = planner.rank_cards("올림픽공원 운영현황", env.catalog)
     assert [c.id for c in r.planned] == ["3074924"]
+    # 적재된 카드가 이미 다루는 장소 이름(미사경정공원)이나 2글자 낱말(예약)만으로는 '연결 예정'으로 보내지 않는다
+    for q in ["미사경정공원 기사가 가장 먼저 보도된 날은?", "장미광장은 예약을 해야 관람할 수 있나요?"]:
+        assert not planner.rank_cards(q, env.catalog).planned, q
     r = planner.rank_cards("흠 글쎄요", env.catalog)
     assert r.fallback
     assert len(r.candidates) == len(env.catalog.groups)
