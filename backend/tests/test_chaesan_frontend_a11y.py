@@ -50,6 +50,7 @@ def test_text_pairs_meet_aa(mode: int) -> None:
         "본문/바탕": (c("ink"), c("bg")),
         "본문/카드": (c("ink"), c("surface")),
         "보조 글자/바탕": (c("sub"), c("bg")),
+        "하단 안내 글자/바탕": (c("faint"), c("bg")),
         "보조 글자/카드": (c("sub"), c("surface")),
         "보조 글자/연한 칩": (c("sub"), c("surface-2")),
         "링크·강조/카드": (c("brand"), c("surface")),
