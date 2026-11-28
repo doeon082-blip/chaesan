@@ -756,3 +756,27 @@ def test_direct_mention_gets_one_more_look_but_unknown_does_not(env: SimpleNames
     nothing = ScriptedLLM(no)
     card = run(make(env, nothing).ask("한체산 직원 평균 연봉이 얼마야?"))
     assert card.status == "unknown" and card.meta["llm_calls"] == 1  # 직접 언급이 없으면 재확인하지 않는다
+
+
+def test_doc_fallback_finds_documents_when_ai_twice_says_unanswerable(env: SimpleNamespace) -> None:
+    """문서형 질문을 AI가 두 번 다 '답할 수 없음'으로 판단해도 코드 검색어로 찾으면 답한다(AI 호출 3번 이내)."""
+    no = plan(intent="unknown", answerable=False)
+    llm = ScriptedLLM(no, no, {"answer": "찾았어요.", "answers_question": True})
+    card = run(make(env, llm).ask("언론보도에서 수영장 기사는 언제부터 나왔어?"))
+    assert card.status == "answered" and card.documents
+    assert card.meta["llm_calls"] == 3 and card.meta["plan_ok"] is True
+
+
+def test_doc_fallback_does_not_answer_without_a_direct_document_source(env: SimpleNamespace) -> None:
+    no = plan(intent="unknown", answerable=False)
+    card = run(make(env, ScriptedLLM(no)).ask("한체산 직원 평균 연봉이 얼마야?"))
+    assert card.status == "unknown" and card.meta["llm_calls"] == 1 and not card.documents
+
+
+def test_documents_without_any_question_word_are_swapped_for_code_found_ones(env: SimpleNamespace) -> None:
+    """AI가 고른 문서가 질문의 내용 낱말을 하나도 담지 않으면(질문의 이름을 따라 말할 위험), 코드 검색어로 찾은 문서로 바꾼다."""
+    wrong = plan(intent="org", card_ids=["15090257"], search_terms=["예산서"])
+    llm = ScriptedLLM(wrong, {"answer": "있어요.", "answers_question": True})
+    card = run(make(env, llm).ask("사전정보공표에 2020년도 안전관련 예산현황 관련 자료가 있어?"))
+    assert card.status == "answered"
+    assert any("안전관련" in d["title"] for d in card.documents)

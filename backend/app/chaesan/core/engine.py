@@ -19,7 +19,7 @@ from dataclasses import asdict, dataclass, field
 from datetime import date
 from typing import Any, Final, Literal
 
-from app.chaesan.core import demand, guard, josa, smalltalk
+from app.chaesan.core import demand, guard, josa, keywords, smalltalk
 from app.chaesan.core.answer import (
     ANSWER_SCHEMA,
     NO_BODY_BADGE,
@@ -44,6 +44,8 @@ from app.chaesan.core.config import (
 from app.chaesan.core.correct import Corrector, Vocab
 from app.chaesan.core.dates import period_end
 from app.chaesan.core.planner import (
+    GENERIC,
+    INTENTS,
     PLAN_SCHEMA,
     Candidate,
     Plan,
@@ -56,7 +58,7 @@ from app.chaesan.core.planner import (
     schema_lines,
 )
 from app.chaesan.core.ports import DB, LLM, Clock, DemandSink, LLMError
-from app.chaesan.core.search import Hit, SearchResult, boosted_sources, list_docs_in_period, search_docs
+from app.chaesan.core.search import Hit, SearchResult, boosted_sources, list_docs_in_period, search_docs, squash_text
 from app.chaesan.core.sql_guard import SqlRejected, validate_sql
 from app.chaesan.core.when import Prefer, When, parse_when
 
@@ -250,6 +252,10 @@ class Engine:
         plan, evidence = await self._plan_and_run(q, today, when, ranking, ctx)
         if plan is None:  # 계획을 두 번 시도했지만 쓸 만한 계획이 없다
             return AnswerCard("unknown", MSG_UNKNOWN, corrections=notes)
+        if not plan.answerable or evidence is None or evidence.kind == "none":
+            rescued = await self._doc_fallback(q, when, ranking, plan, ctx)  # AI가 놓친 문서를 코드 검색어로 한 번 더 찾는다
+            if rescued is not None:
+                plan, evidence = rescued
         ctx.intent, ctx.plan_ok = plan.intent, True
         if not plan.answerable:
             await self._record(now, "no_data", plan.intent, ranking, q, [])
@@ -258,9 +264,23 @@ class Engine:
             await self._record(now, "no_evidence", plan.intent, ranking, q, plan.card_ids)
             latest = await self._latest_outside_window(plan, when, today, ctx)
             return AnswerCard("unknown", latest or MSG_UNKNOWN, corrections=notes)
+        if evidence.kind == "documents" and not self._hits_mention_question(q, evidence, ranking):
+            # AI가 고른 문서가 질문의 내용 낱말을 하나도 담지 않았다(예: '안전관련 예산현황'을 물었는데 '예산서'만 찾음).
+            # 이대로 설명하면 질문의 이름을 따라 말하는 답이 나올 수 있어, 코드 검색어로 찾은 문서가 있으면 그것으로 바꾼다.
+            swapped = await self._doc_fallback(q, when, ranking, plan, ctx)
+            if swapped is not None:
+                plan, evidence = swapped
         try:
             return await self._finish(q, today, when, evidence, notes, ctx)
         except _NotAnswering:  # 근거가 질문과 맞지 않는다: 억지로 답하지 않고 모른다고 하며 수요로 남긴다
+            rescued = await self._doc_fallback(q, when, ranking, plan, ctx) if ctx.calls < MAX_LLM_CALLS else None
+            if (
+                rescued is not None
+            ):  # AI가 고른 근거가 엉뚱했다면, 코드 검색어로 찾은 문서로 설명을 한 번 더 만든다(마지막 AI 호출)
+                try:
+                    return await self._finish(q, today, when, rescued[1], notes, ctx)
+                except _NotAnswering:
+                    pass
             await self._record(now, "no_data", plan.intent, ranking, q, plan.card_ids)
             return AnswerCard("unknown", MSG_UNKNOWN, corrections=notes)
 
@@ -371,6 +391,51 @@ class Engine:
                 used.update({h.source_id: cands[h.source_id] for h in ev.hits if h.source_id in cands})
         ev.cards = list(used.values())
         return ev
+
+    @staticmethod
+    def _hits_mention_question(q: str, ev: _Evidence, ranking: Ranking) -> bool:
+        """문서 근거 중 하나라도 질문의 내용 낱말(숫자 아닌 것)을 제목·본문에 담았는가. 낱말·직접 지목한 출처가 없으면 True."""
+        if not any(c.direct and c.card.id in DOC_SOURCES for c in ranking.candidates):
+            return True
+        names = [squash_text(t) for c in ranking.candidates if c.direct for t in name_terms(c.card)]
+        words = [
+            squash_text(w)
+            for w in keywords.content_terms(q, [*names, *(squash_text(g) for g in GENERIC)])
+            if not any(ch.isdigit() for ch in w)
+        ]
+        if not words:
+            return True
+        return any(w in squash_text(f"{h.title} {h.body or ''}") for h in ev.hits for w in words)
+
+    async def _doc_fallback(
+        self, q: str, when: When | None, ranking: Ranking, plan: Plan, ctx: _Ctx
+    ) -> tuple[Plan, _Evidence] | None:
+        """AI가 '답할 수 없음'(또는 빈 근거)으로 끝냈는데 질문이 문서형 데이터를 직접 가리키면,
+        코드가 질문에서 뽑은 검색어로 찾아본다.
+        조건: 직접 언급된 문서 출처가 있고, 숫자 아닌 검색어를 모두 맞춘 문서가 있어야 한다.
+        AI 호출은 늘지 않는다(설명 1회만 남는다). 조건에 안 맞으면 None: 근거 없는 질문에 억지 답을 만들지 않는다."""
+        cands = {c.card.id: c.card for c in ranking.candidates}
+        sources = [c.card.id for c in ranking.candidates if c.direct and c.card.id in DOC_SOURCES]
+        if not sources:
+            return None
+        names = [t for c in ranking.candidates if c.direct for t in name_terms(c.card)]
+        terms = keywords.content_terms(q, [squash_text(n) for n in names] + [squash_text(g) for g in GENERIC])
+        if not terms:
+            return None
+        intent = plan.intent if plan.intent in INTENTS and plan.intent != "unknown" else "org"
+        guess = Plan(intent, True, tuple(sources), "", tuple(terms))
+        try:
+            # 기간은 적용하지 않는다: 제목의 연도와 등록일이 달라 기간으로 거르면 있는 문서를 놓친다(검색어 일치로 확인)
+            ev = await self._execute(guess, q, None, cands, ctx)
+        except Exception:  # 보완 검색의 실패는 원래의 '모른다'를 바꾸지 못한다
+            logger.warning("chaesan doc fallback failed")
+            return None
+        # 숫자가 든 검색어(2014년, 11월)는 어느 문서에나 맞아 근거가 못 된다: 글자 검색어를 모두 맞춘 문서가 있을 때만 받아들인다
+        words = {squash_text(w) for w in terms if not any(ch.isdigit() for ch in w)}
+        if ev.kind == "none" or not words or not any(words <= set(h.matched_terms) for h in ev.hits):
+            return None
+        ev.hits = [h for h in ev.hits if words <= set(h.matched_terms)]  # 근거로는 글자 검색어를 모두 맞춘 문서만 쓴다
+        return guess, ev
 
     async def _latest_outside_window(self, plan: Plan, when: When | None, today: date, ctx: _Ctx) -> str | None:
         """해석한 기간 안에 문서가 없을 때, 같은 출처에서 가장 최근 기록이 언제인지(코드가 센 값)를 알려 준다.
