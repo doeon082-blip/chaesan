@@ -33,13 +33,18 @@ AGGREGATE_SCHEMAS: Final[dict[str, str]] = {
     )
 }
 
+# 집계 표의 열을 한글로 보일 때 쓰는 이름(화면의 그래프 제목과 표 머리말용)
+AGGREGATE_COLUMN_KO: Final[dict[str, str]] = {
+    "date": "날짜", "hour": "시간대", "weekday": "요일", "entries": "입차 수", "exits": "출차 수",
+}  # fmt: skip
+
 MAX_CANDIDATES: Final = 5  # 계획 LLM에게 보여 주는 후보 데이터 수
 EVIDENCE_ROWS_FOR_LLM: Final = 20  # 설명 LLM에게 넘기는 근거 행 수 상한(토큰·비용 보호)
 DOC_HITS: Final = 8  # 문서 검색 결과 상한
-MAX_ANSWER_CHARS: Final = 300
+MAX_ANSWER_CHARS: Final = 400
 STALE_DAYS: Final = 365  # 마지막 자료가 이보다 오래되면 '1년 넘게 갱신 안 됨' 배지
 PLAN_MAX_TOKENS: Final = 500
-ANSWER_MAX_TOKENS: Final = 300
+ANSWER_MAX_TOKENS: Final = 450
 NOTICE: Final = "채산은 한국체육산업개발의 공식 서비스가 아닌 비공식 안내입니다."
 
 # LLM이 쓴 SQL의 길이와 표 참조 개수 상한. 긴 SQL과 여러 표의 교차 조인은 서버를 느리게 만드는 흔한 방법이다.
