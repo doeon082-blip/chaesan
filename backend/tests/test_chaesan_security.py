@@ -14,7 +14,7 @@ from starlette.requests import Request
 
 from app.chaesan.core.catalog import Catalog
 from app.chaesan.core.correct import Vocab
-from app.chaesan.core.engine import Engine
+from app.chaesan.core.engine import MSG_ERROR, Engine
 from app.chaesan.local.app import ASK_PATH, PUBLIC_ENTRIES, create_app
 from app.chaesan.local.db import SqliteDB
 from app.chaesan.local.ratelimit import _bucket_ip, client_ip
@@ -145,3 +145,19 @@ def test_guard_fingerprint_is_keyed_so_short_inputs_cannot_be_guessed() -> None:
     assert guard._fingerprint(text) != plain  # 키 없는 SHA-256 앞부분이 아니다(대입으로 확인할 수 없다)
     assert guard._fingerprint(text) == guard._fingerprint(text)  # 같은 프로세스에서는 같은 값(반복 공격을 셀 수 있다)
     assert guard._fingerprint(text) != guard._fingerprint(text + "x")
+
+
+def test_unexpected_server_error_shows_only_a_generic_message() -> None:
+    """엔진 밖에서 터진 예상 못 한 오류도 내부 문장(경로·토큰·예외 이름)이 응답에 나가지 않는다."""
+
+    class Boom:
+        llm_label = "x"
+
+        async def ask(self, question: str) -> object:
+            raise RuntimeError("SECRET /Users/x/.env token=abc sqlite3.OperationalError")
+
+    client = TestClient(create_app(Boom(), rate_limit=False), raise_server_exceptions=False)  # type: ignore[arg-type]
+    res = client.post(ASK_PATH, json={"question": "올림픽공원 알려줘"})
+    assert res.status_code == 500
+    assert res.json() == {"detail": MSG_ERROR}
+    assert not any(w in res.text for w in ("SECRET", "/Users", "token", "sqlite3", "Traceback"))

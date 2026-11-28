@@ -176,6 +176,13 @@ def create_app(
         redoc_url=None,
         openapi_url="/openapi.json" if docs_on else None,
     )
+
+    @app.exception_handler(Exception)
+    async def unexpected_error(request: Request, exc: Exception) -> JSONResponse:
+        """예상 못 한 오류도 시민에게는 일반 안내 문장만 준다(오류 종류·경로·내부 문장은 로그에만 남긴다)."""
+        logger.error("unhandled error: %s", type(exc).__name__)  # 메시지에 질문·경로가 섞일 수 있어 종류만 기록
+        return JSONResponse({"detail": MSG_ERROR}, status_code=500)
+
     enabled = rate_limit if rate_limit is not None else os.getenv("RATE_LIMIT", "on").lower() != "off"
     pseudonym = Pseudonymizer()
 
