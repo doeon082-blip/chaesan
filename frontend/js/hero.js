@@ -30,3 +30,10 @@ export function applyHero(doc, scene = pickScene()) {
   if (caption) caption.textContent = `오늘의 풍경: ${scene.name}. AI로 생성한 일러스트입니다.`;
   return scene;
 }
+
+/** 화면 모드에 맞게 어두운 판을 쓰는 조건을 바꾼다. 자동이면 기기의 어두운 화면 설정을 따른다. */
+export function setHeroTheme(doc, theme) {
+  const source = doc.getElementById("hero-source");
+  if (!source) return;
+  source.setAttribute("media", theme === "dark" ? "all" : theme === "light" ? "not all" : "(prefers-color-scheme: dark)");
+}
