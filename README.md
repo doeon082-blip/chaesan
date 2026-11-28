@@ -92,27 +92,68 @@ python3 -m http.server 8000
 
 ## 구조
 
+저장소 루트에서 본 실제 구성입니다(`git ls-files` 기준, 원본 데이터와 DB 같은 제외 파일은 뺐습니다).
+
 ```
-frontend/               # 화면: 빌드 없는 HTML, CSS, JS 모듈(설명: frontend/README.md)
-├── index.html  privacy.html  css/  js/  img/  data/examples.json  tests/
-backend/app/chaesan/
-├── core/        # 로컬과 서비스 공통, 표준 라이브러리만(Cloudflare에서도 그대로 돌아야 함)
-│   ├── engine.py planner.py catalog.py search.py correct.py   # 답변 엔진, 계획, 데이터 카드, 문서 검색, 오타 보정
-│   ├── keywords.py smalltalk.py josa.py                        # 질문에서 검색어 뽑기, 인사와 도움말 카드, 조사 고르기
-│   ├── guard.py sql_guard.py answer.py when.py typo.py         # 지시문 방어, SQL 검사, 숫자 대조, 기간 해석, 자모
-│   └── demand.py ports.py config.py                            # 개방 수요 기록(원문 없음), 어댑터 인터페이스, 설정값
-├── local/       # 서버: app.py(FastAPI), db.py(읽기 전용 SQLite), llm.py(Workers AI, Ollama),
-│                #       ratelimit.py limits.py(요청 한도와 하루 한도), answer_cache.py(답 캐시),
-│                #       usage_log.py usage_report.py(사용 기록과 요약)
-└── ingest/      # 원본 CSV를 SQLite로 적재, 데이터 카드, 문서 색인, 오타 보정 사전
-backend/eval/    # 개발용, 자체 60문항, 견고성 질문과 생성기, 검사 도구(run_eval.py), 공격 문장 시험(run_attacks.py),
-                 # 예시 답 생성(build_examples.py), LLM 연결 점검(smoke_llm.py)
-docs/            # 보안과 정확도 최종 리포트, 안정성 조사, 보안점검_보고서, 기획서_수치정리, 시연_대본
+.
+├── README.md  CLAUDE.md  LICENSE
+├── .github/workflows/
+│   ├── tests.yml            # push마다 서버·화면 시험을 GitHub 서버에서 실행
+│   └── deploy-pages.yml     # 화면을 예비 모드로 올림(수동 실행 전용)
+├── docs/                    # 보안 최종 리포트, 정확도 최종 리포트, 안정성 조사, 보안점검 보고서,
+│                            # 기획서 수치 정리, 시연 대본
+├── frontend/                # 화면: 빌드 없는 HTML, CSS, JS 모듈(설명: frontend/README.md)
+│   ├── index.html  privacy.html  favicon.svg  package.json
+│   ├── css/                 # base, layout, card, evidence, chat, doc
+│   ├── js/                  # main, state, api, composer, placeholder, render, scroll, examples, clipboard
+│   │   ├── components/      # 화면 조각 15개(답 카드, 막대 그래프, 근거 표, 문서 목록, 입력 중 표시 등)
+│   │   ├── view-model/      # 서버 응답을 화면 값으로 바꾸는 순수 함수 8개
+│   │   └── lib/             # dom, safe-url, format, lane, mode
+│   ├── img/                 # 직접 그린 일러스트와 아이콘(svg)
+│   ├── data/examples.json   # 미리 계산한 예시 답 10개
+│   └── tests/               # node --test 시험 9개
+└── backend/
+    ├── pyproject.toml  uv.lock  .python-version  .env.example  .gitignore
+    ├── app/chaesan/
+    │   ├── aliases.json     # 오타 보정 사전(데이터와 공식 약칭에서만 만든 것)
+    │   ├── core/            # 로컬과 서비스 공통, 표준 라이브러리만(Cloudflare에서도 그대로 돌아야 함)
+    │   │   ├── engine.py        # 답변 엔진: 전체 흐름, AI 호출 3번 제한, AI 없는 경로
+    │   │   ├── planner.py       # 후보 데이터 선정과 계획 검증
+    │   │   ├── catalog.py       # 데이터 카드 읽기와 검증
+    │   │   ├── search.py        # 문서 검색(FTS5, 2글자는 LIKE)
+    │   │   ├── keywords.py      # 질문에서 검색어를 코드로 뽑기
+    │   │   ├── correct.py typo.py   # 오타와 줄임말 보정, 자모 거리
+    │   │   ├── guard.py         # 지시문 공격 방어, 출력 검사
+    │   │   ├── sql_guard.py     # AI가 만든 SQL 검사(SELECT만, 허용 표만, LIMIT)
+    │   │   ├── answer.py        # 설명 프롬프트, 숫자 대조, 대체 답
+    │   │   ├── when.py dates.py # 기간 표현 해석과 날짜 도우미
+    │   │   ├── smalltalk.py josa.py # 인사 카드와 외국어 안내, 조사 고르기
+    │   │   ├── demand.py        # 개방 수요 기록(질문 원문 없음)
+    │   │   └── ports.py config.py   # 어댑터 인터페이스(db, llm, clock), 설정값
+    │   ├── local/           # 내 컴퓨터와 서버에서 쓰는 어댑터
+    │   │   ├── app.py           # FastAPI 서버, 화면 파일 제공
+    │   │   ├── answer_cache.py  # 같은 질문의 정상 답 1시간 캐시
+    │   │   ├── db.py llm.py clock.py demand.py   # 읽기 전용 SQLite, Workers AI와 Ollama, KST 시계, 수요 기록 파일
+    │   │   ├── ratelimit.py limits.py            # 요청 한도, 하루 AI 사용 한도
+    │   │   └── usage_log.py usage_report.py      # 사용 기록(원문 없음)과 요약
+    │   └── ingest/          # 로컬 전용: 원본 CSV에서 DB, 카드, 색인, 사전 만들기
+    │       ├── specs.py convert.py load.py aggregate.py   # 파일 30종 적재와 큰 표 집계
+    │       ├── card_meta.py cards.py                      # 사람이 확인한 카드 정보와 카드 생성
+    │       └── docs.py aliases.py                         # 문서 색인, 오타 보정 사전
+    ├── eval/                # 평가 도구와 질문
+    │   ├── run_eval.py          # 질문 파일을 엔진에 넣어 채점
+    │   ├── make_dev_questions.py  make_extra_questions.py  make_robust_questions.py   # 질문 생성기
+    │   ├── dev_questions.jsonl  extra_questions.jsonl  robust_questions.jsonl         # 개발용 20, 자체 60, 견고성 40
+    │   ├── run_attacks.py  attack_prompts.jsonl  attack_prompts_v2.jsonl             # 공격 문장 52개와 실행기
+    │   ├── attack_results.json  attack_prompts_v2_results.json                       # 공격 시험 결과(답 원문 없음)
+    │   └── build_examples.py  example_questions.json  smoke_llm.py  calibrate_typo.py # 예시 답 생성, AI 연결 점검, 오타 기준 측정
+    ├── tests/               # 서버 시험 27개 파일(코드 양식, 타입, 비밀값 검사 포함)
+    └── data/                # git 제외: 원본 CSV, 연혁 html, DB, 카드, 사용 기록
 ```
 
 ## 실행
 
-원본 데이터(`backend/data/raw/files/<번호>.csv` 30종)는 **저장소에 없습니다.** [공공데이터포털](https://www.data.go.kr)의 한국체육산업개발 파일데이터를 직접 내려받아 넣어야 합니다(번호 목록은 `backend/app/chaesan/ingest/specs.py`). 필요한 도구: Python 3.12+, [uv](https://docs.astral.sh/uv/), 화면 시험에는 Node 22+.
+원본 데이터(`backend/data/raw/files/<번호>.csv` 30종과, 누리집 연혁 페이지를 저장한 `backend/data/raw/web/history.html`)는 **저장소에 없습니다.** [공공데이터포털](https://www.data.go.kr)의 한국체육산업개발 파일데이터를 직접 내려받아 넣어야 합니다(번호 목록은 `backend/app/chaesan/ingest/specs.py`). 필요한 도구: Python 3.12+, [uv](https://docs.astral.sh/uv/), 화면 시험에는 Node 22+.
 
 ```bash
 cd backend
