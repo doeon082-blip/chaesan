@@ -40,7 +40,7 @@ uv run uvicorn app.chaesan.local.app:app --port 8100 --no-proxy-headers
 ## 시험
 ```bash
 cd frontend
-npm test        # node --test tests/ (의존성 설치 없음)
+npm test        # node --test (의존성 설치 없음, tests 폴더의 *.test.mjs를 자동으로 찾는다)
 ```
 
 ## 지키는 규칙
