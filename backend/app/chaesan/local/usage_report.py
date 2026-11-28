@@ -21,6 +21,7 @@ from app.chaesan.local.usage_log import USAGE_LOG_DIR, USAGE_LOG_NAME
 
 USAGE_DB: Final = BACKEND_DIR / "data" / "usage.sqlite"
 ASK_PATH: Final = "/api/chaesan/ask"
+SLOW_MS: Final = 10_000  # 이 시간 이상 걸린 질문을 느린 질문으로 센다
 
 
 def read_events(directory: Path = USAGE_LOG_DIR) -> list[dict[str, Any]]:
@@ -55,7 +56,8 @@ def summarize(events: Iterable[dict[str, Any]]) -> dict[str, dict[str, Any]]:
         d = days.setdefault(
             day,
             {"requests": 0, "asks": 0, "users": set(), "results": Counter(), "intents": Counter(), "codes": Counter(),
-             "latency": [], "llm_calls": 0, "input_tokens": 0, "output_tokens": 0, "rows_read": 0, "repeat": Counter()},
+             "latency": [], "llm_max": [], "slow": 0, "llm_calls": 0, "input_tokens": 0, "output_tokens": 0, "rows_read": 0,
+            "repeat": Counter()},
         )  # fmt: skip
         d["requests"] += 1
         d["codes"][str(ev.get("status_code"))] += 1
@@ -66,6 +68,10 @@ def summarize(events: Iterable[dict[str, Any]]) -> dict[str, dict[str, Any]]:
         d["asks"] += 1
         if isinstance(ev.get("elapsed_ms"), int):
             d["latency"].append(ev["elapsed_ms"])
+            if ev["elapsed_ms"] >= SLOW_MS:
+                d["slow"] += 1  # 10초 이상 걸린 질문 수
+        if isinstance(ev.get("llm_ms_max"), int) and ev["llm_ms_max"] > 0:
+            d["llm_max"].append(ev["llm_ms_max"])  # 질문마다 가장 오래 걸린 AI 호출
         if "result" in ev:  # 질문이 처리까지 간 요청(요청 제한·검증 실패는 result가 없다)
             d["results"][str(ev["result"])] += 1
             d["intents"][str(ev.get("intent"))] += 1
@@ -87,6 +93,9 @@ def summarize(events: Iterable[dict[str, Any]]) -> dict[str, dict[str, Any]]:
             "status_codes": dict(d["codes"]),
             "p50_ms": percentile(d["latency"], 50),
             "p95_ms": percentile(d["latency"], 95),
+            "slow_asks": d["slow"],
+            "llm_p95_ms": percentile(d["llm_max"], 95),
+            "llm_max_ms": max(d["llm_max"], default=0),
             "llm_calls": d["llm_calls"],
             "input_tokens": d["input_tokens"],
             "output_tokens": d["output_tokens"],
@@ -99,11 +108,12 @@ def summarize(events: Iterable[dict[str, Any]]) -> dict[str, dict[str, Any]]:
 def format_report(summary: dict[str, dict[str, Any]]) -> str:
     if not summary:
         return "기록이 없습니다."
-    lines = ["날짜        질문  처리  사용자  p50ms  p95ms  LLM호출  입력토큰  출력토큰  결과"]
+    lines = ["날짜        질문  처리  사용자  p50ms  p95ms  느림  AI최대ms  LLM호출  입력토큰  출력토큰  결과"]
     for day, s in summary.items():
         results = ", ".join(f"{k} {v}" for k, v in sorted(s["results"].items())) or "-"
         lines.append(
             f"{day}  {s['asks']:>4}  {s['handled']:>4}  {s['users']:>6}  {s['p50_ms']:>5}  {s['p95_ms']:>5}  "
+            f"{s['slow_asks']:>4}  {s['llm_max_ms']:>8}  "
             f"{s['llm_calls']:>7}  {s['input_tokens']:>8}  {s['output_tokens']:>8}  {results}"
         )
     return "\n".join(lines)

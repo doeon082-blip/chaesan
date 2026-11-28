@@ -150,6 +150,16 @@ def test_summary_counts_per_day() -> None:
     assert "2026-11-28" in format_report(s) and format_report({}) == "기록이 없습니다."
 
 
+def test_summary_counts_slow_asks_and_ai_latency() -> None:
+    fast = _ev("2026-11-28T09:00:00+09:00", "a", ms=800)
+    slow = _ev("2026-11-28T09:01:00+09:00", "b", ms=27_000)
+    fast["llm_ms_max"], slow["llm_ms_max"] = 600, 26_500
+    d = summarize([fast, slow])["2026-11-28"]
+    assert d["slow_asks"] == 1  # 10초 이상 걸린 질문
+    assert d["llm_max_ms"] == 26_500 and d["llm_p95_ms"] == 26_500  # 느린 질문의 시간이 AI 호출에서 나왔는지 가른다
+    assert "26500" in format_report(summarize([fast, slow]))
+
+
 @pytest.mark.parametrize(
     ("values", "pct", "expected"),
     [([], 50, 0), ([5], 95, 5), ([1, 2, 3, 4], 50, 2), ([1, 2, 3, 4], 95, 4), ([4, 1, 3, 2], 100, 4)],
