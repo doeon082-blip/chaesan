@@ -11,19 +11,21 @@ from __future__ import annotations
 
 import asyncio
 import hmac
+import html
 import json
 import logging
 import os
+import re
 import time
 from collections import Counter
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
-from typing import Final
+from typing import Any, Final
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, ValidationError
 from starlette.requests import ClientDisconnect
@@ -95,12 +97,35 @@ PUBLIC_ENTRIES: Final = frozenset(
 )
 
 
+CONTACT_PLACEHOLDER: Final = (
+    "운영자 연락처는 서비스 설정으로 안내됩니다"  # 안내 페이지에 적어 둔 자리 문구(연락처가 있으면 서버가 바꿔 내보낸다)
+)
+CONTACT_PAGES: Final = frozenset({"privacy.html", "terms.html"})
+_EMAIL: Final = re.compile(r"[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,190}\.[A-Za-z]{2,24}")
+
+
+def valid_contact(value: str | None) -> str | None:
+    """문의 이메일 모양이면 그 값, 아니면 None. 페이지에 글자로 넣는 값이라 모양을 엄격히 본다(HTML 문자 불가)."""
+    return value.strip() if value and _EMAIL.fullmatch(value.strip()) else None
+
+
 class PublicFiles(StaticFiles):
-    """StaticFiles에 '허용 목록'을 더한다: 시험·설정·문서 파일은 저장소에 있어도 서버가 내려주지 않는다."""
+    """StaticFiles에 '허용 목록'을 더한다: 시험·설정·문서 파일은 저장소에 있어도 서버가 내려주지 않는다.
+    문의 이메일(CONTACT_EMAIL)은 저장소 파일에 적지 않고, 안내 페이지를 내보낼 때 서버가 자리 문구를 바꿔 넣는다
+    (공개 저장소에 개인 연락처를 남기지 않는다)."""
+
+    def __init__(self, *args: Any, contact: str | None = None, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self._contact = valid_contact(contact)
 
     async def get_response(self, path: str, scope: Scope) -> Response:
         if path not in {".", ""} and path.split("/", 1)[0] not in PUBLIC_ENTRIES:
             raise HTTPException(status_code=404)
+        if self._contact and path in CONTACT_PAGES:
+            page = Path(str(self.directory)) / path
+            if page.is_file():
+                text = page.read_text(encoding="utf-8").replace(CONTACT_PLACEHOLDER, html.escape(self._contact))
+                return HTMLResponse(text)
         return await super().get_response(path, scope)
 
 
@@ -329,7 +354,7 @@ def create_app(
 
     # 화면 파일은 API 경로를 모두 등록한 뒤 맨 마지막에 '/'로 붙인다(먼저 붙이면 /api/...를 가려 버린다).
     # directory가 없으면 StaticFiles가 시작할 때 바로 오류를 낸다 → 화면 없이 조용히 뜨지 않는다.
-    app.mount("/", PublicFiles(directory=WEB_DIR, html=True), name="web")
+    app.mount("/", PublicFiles(directory=WEB_DIR, html=True, contact=os.getenv("CONTACT_EMAIL")), name="web")
     return app
 
 
