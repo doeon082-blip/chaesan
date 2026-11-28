@@ -5,6 +5,7 @@ import { askServer } from "./api.js";
 import { canCopyToClipboard, copyAnswer } from "./clipboard.js";
 import { createComposer } from "./composer.js";
 import { loadExamples } from "./examples.js";
+import { createFontSize } from "./font-size.js";
 import { startRotatingHint } from "./placeholder.js";
 import { renderSuggestions, renderThread } from "./render.js";
 import { scrollForNew } from "./scroll.js";
@@ -25,6 +26,7 @@ const store = createStore(initialState({ offline }));
 const isBusy = () => store.get().phase === "loading";
 let examples = [];
 const hint = startRotatingHint($("q"));
+createFontSize(document.documentElement, $("size-ctl"));
 let timers = [];
 let shown = 0; // 마지막으로 그린 메시지 수(새 메시지가 생겼을 때만 스크롤하려고)
 
