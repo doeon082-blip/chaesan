@@ -416,7 +416,19 @@ def test_main_page_tells_users_that_questions_go_to_an_overseas_ai_service() -> 
 
 def test_web_size_budget() -> None:
     """첫 화면 전송량 목표(100KB 이하)의 원본 합계. 압축 전 기준이라 여유가 있어야 한다."""
-    total = sum(p.stat().st_size for p in WEB.rglob("*") if p.is_file() and p.suffix in {".html", ".css", ".js", ".svg"})
+    other_pages = {
+        "privacy.html",
+        "terms.html",
+        "licenses.html",
+        "demand.html",
+        "demand.js",
+        "doc.css",
+    }  # 첫 화면에서 받지 않는 파일
+    total = sum(
+        p.stat().st_size
+        for p in WEB.rglob("*")
+        if p.is_file() and p.suffix in {".html", ".css", ".js", ".svg"} and p.name not in other_pages
+    )
     assert total < 100_000, total
 
 
@@ -465,3 +477,21 @@ def test_frontend_node_tests_pass() -> None:
         pytest.skip("node 없음")
     proc = subprocess.run([node, "--test"], cwd=WEB, capture_output=True, text=True, timeout=120, check=False)
     assert proc.returncode == 0, proc.stdout[-2000:] + proc.stderr[-1000:]
+
+
+def test_legal_pages_exist_are_linked_from_the_main_page_and_match_the_project_license() -> None:
+    """처리방침, 이용 안내, 라이선스 페이지가 있고 첫 화면 하단에서 닿으며, 라이선스 페이지의 MIT 전문이 저장소 LICENSE와 같다."""
+    import html as html_lib
+
+    for name in ("privacy.html", "terms.html", "licenses.html"):
+        page = (WEB / name).read_text(encoding="utf-8")
+        assert name in HTML, name
+        assert "<script" not in page and "http://" not in page and "https://" not in page, name
+        assert "비공식" in page
+    licenses = (WEB / "licenses.html").read_text(encoding="utf-8")
+    mit = (WEB.parent / "LICENSE").read_text(encoding="utf-8").strip()
+    assert html_lib.escape(mit) in licenses  # 화면의 MIT 전문이 실제 LICENSE와 같다
+    privacy = (WEB / "privacy.html").read_text(encoding="utf-8")
+    for must in ("개인정보 보호책임자", "처리 위탁과 국외 이전", "개인정보 처리방침", "118"):
+        assert must in privacy, must
+    assert "AI가 작성" in (WEB / "terms.html").read_text(encoding="utf-8")

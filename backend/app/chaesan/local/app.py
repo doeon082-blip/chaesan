@@ -85,7 +85,9 @@ class Gate:
 
 
 # 웹으로 내보내는 화면 파일(허용 목록). frontend/의 나머지(tests/·package.json·README.md·점 파일)는 내보내지 않는다.
-PUBLIC_ENTRIES: Final = frozenset({"index.html", "privacy.html", "favicon.svg", "css", "js", "img", "data"})
+PUBLIC_ENTRIES: Final = frozenset(
+    {"index.html", "privacy.html", "terms.html", "licenses.html", "favicon.svg", "css", "js", "img", "data"}
+)
 
 
 class PublicFiles(StaticFiles):
