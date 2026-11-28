@@ -118,7 +118,8 @@ def build_event(
 # 기록에 실을 수 있는 처리 결과 칸(허용 목록). 질문·답변 글자를 담는 칸은 이 목록에 없다.
 ALLOWED_EXTRA: Final = frozenset(
     {
-        "q_len", "q_hash", "result", "no_ai", "llm", "intent", "llm_calls", "input_tokens", "output_tokens", "rows_read",
+        "q_len", "q_hash", "result", "no_ai", "cache_hit",
+        "llm", "intent", "llm_calls", "input_tokens", "output_tokens", "rows_read",
         "llm_ms_max", "llm_ms_total", "engine_ms",
         "sources", "corrections", "unsupported_numbers", "documents", "evidence_rows",
     }

@@ -35,6 +35,7 @@ from app.chaesan.core.engine import MSG_ERROR, Engine
 from app.chaesan.ingest.aliases import ALIASES_PATH
 from app.chaesan.ingest.cards import CARDS_DIR
 from app.chaesan.ingest.load import BACKEND_DIR, DB_PATH
+from app.chaesan.local.answer_cache import AnswerCache, make_key
 from app.chaesan.local.clock import SystemClock
 from app.chaesan.local.db import SqliteDB
 from app.chaesan.local.demand import JsonlDemandSink
@@ -156,9 +157,11 @@ def create_app(
     gate: Gate | None = None,
     usage: UsageSink | None = None,
     budget: DailyBudget | None = None,
+    cache: AnswerCache | None = None,
 ) -> FastAPI:
     """usage: 사용 기록을 받는 곳(None이면 기록하지 않는다. 시험이 파일을 만들지 않게 기본값은 없음)."""
     limiter = gate or Gate()
+    answers = cache if cache is not None else AnswerCache()  # 같은 질문의 정상 답을 1시간 메모리에 둔다(한도 절약)
     daily = budget or DailyBudget.from_env()  # 하루 질문 한도(AI 무료 한도를 한 사람이 다 쓰지 못하게)
     docs_on = os.getenv("ENABLE_DOCS", "off").lower() == "on"
 
@@ -246,12 +249,15 @@ def create_app(
         body = await read_question(request)
         ip = client_ip(request)
         over_limit = daily.check(ip) is not None  # 하루 AI 사용량을 넘었으면 AI를 부르지 않고 코드로만 답한다(예산을 쓰지 않는다)
-        async with limiter.enter():
-            card = await (
-                request.app.state.engine.ask(body.question, ai=False)
-                if over_limit
-                else request.app.state.engine.ask(body.question)
-            )
+        engine_now = request.app.state.engine
+        text_for_key = engine_now.cache_text(body.question) if hasattr(engine_now, "cache_text") else None
+        key = make_key(text_for_key, datetime.now(KST).date()) if text_for_key else None
+        card = answers.get(key) if key else None  # 적중하면 AI도 대기열도 쓰지 않고 한도도 쓰지 않는다
+        if card is None:
+            async with limiter.enter():
+                card = await (engine_now.ask(body.question, ai=False) if over_limit else engine_now.ask(body.question))
+            if key and not over_limit:
+                answers.put(key, card)
         daily.charge(ip, estimate_neurons(int(card.meta.get("input_tokens") or 0), int(card.meta.get("output_tokens") or 0)))
         # 처리 결과 요약만 남긴다(질문·답변 글자는 싣지 않는다). 사용 기록 미들웨어가 요청 기록에 합쳐 쓴다.
         now = datetime.now(KST)
@@ -260,6 +266,7 @@ def create_app(
             "q_hash": pseudonym(body.question, now),
             "result": card.status,
             "no_ai": bool(over_limit or card.meta.get("no_ai")),
+            "cache_hit": card.meta.get("cache") == "hit",
             "llm": getattr(request.app.state.engine, "llm_label", "unknown"),  # 이름을 모르는 엔진도 기록은 계속
             "intent": card.meta.get("intent"),
             "llm_calls": card.meta.get("llm_calls"),
