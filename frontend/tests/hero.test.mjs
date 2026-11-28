@@ -13,3 +13,16 @@ test("난수에 따라 5개 장면이 고르게 나뉘고 범위 밖 값도 안�
 test("그림 경로는 img/ 아래 정해진 파일 모양이다", () => {
   for (const scene of SCENES) for (const mode of ["light", "dark"]) assert.match(pathOf(scene, mode), /^img\/hero-[1-5]-(light|dark)\.svg$/);
 });
+
+test("화면 모드에 맞게 어두운 판을 쓰는 조건을 바꾼다", async () => {
+  const { setHeroTheme } = await import("../js/hero.js");
+  const attrs = {};
+  const doc = { getElementById: (id) => (id === "hero-source" ? { setAttribute: (k, v) => (attrs[k] = v) } : null) };
+  setHeroTheme(doc, "dark");
+  assert.equal(attrs.media, "all");
+  setHeroTheme(doc, "light");
+  assert.equal(attrs.media, "not all");
+  setHeroTheme(doc, "auto");
+  assert.equal(attrs.media, "(prefers-color-scheme: dark)");
+  assert.doesNotThrow(() => setHeroTheme({ getElementById: () => null }, "dark"));
+});
