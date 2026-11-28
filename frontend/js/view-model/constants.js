@@ -6,7 +6,7 @@ export const CHART_MIN_ROWS = 3;
 export const CHART_MAX_ROWS = 24;
 export const MAX_COLUMNS = 12;
 export const MAX_DOCS = 20;
-export const LONG_ANSWER = 140; // 근거 표가 따로 있을 때 이보다 긴 한 줄 답은 처음에 줄여 보인다
+export const LONG_ANSWER = 420; // 근거 표가 따로 있을 때 이보다 긴 답은 처음에 줄여 보인다(대화체 답은 대부분 그대로 다 보인다)
 
 // 서버 status(engine.Status)와 1:1. tone은 글자와 함께 색을 고르는 데만 쓴다.
 export const STATUS = {
