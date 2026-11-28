@@ -19,7 +19,7 @@ from dataclasses import asdict, dataclass, field
 from datetime import date
 from typing import Any, Final, Literal
 
-from app.chaesan.core import demand, guard, smalltalk
+from app.chaesan.core import demand, guard, josa, smalltalk
 from app.chaesan.core.answer import (
     ANSWER_SCHEMA,
     NO_BODY_BADGE,
@@ -228,7 +228,7 @@ class Engine:
             await self._record(now, "planned_api", "unknown", ranking, q, [c.id for c in ranking.planned])
             return AnswerCard(
                 "planned",
-                f"'{names}'은(는) 아직 채산에 연결하지 않은 데이터예요. 연결 예정 목록에 기록해 둘게요.",
+                f"'{names}'{josa.particle(names, '은/는')} 아직 채산에 연결하지 않은 데이터예요. 연결 예정 목록에 기록해 둘게요.",
                 corrections=notes,
             )
 
