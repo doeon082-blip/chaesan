@@ -2,6 +2,7 @@
 
 import { answerBlock } from "./answer-block.js";
 import { avatar } from "./avatar.js";
+import { aiNote } from "./ai-note.js";
 import { badges } from "./badges.js";
 import { copyButton } from "./copy-button.js";
 import { documentList } from "./documents.js";
@@ -35,6 +36,7 @@ export function botMessage(message, handlers, canCopy) {
       evidence(message, handlers),
       documentList(vm.documents),
       sourceList(vm.sources),
+      aiNote(vm),
       el("div", { class: "card-foot" }, el("span", { class: "foot-note", text: vm.notice && vm.notice !== FOOT_LINE ? `${FOOT_LINE} · ${vm.notice}` : FOOT_LINE }), copyButton(vm.answer, canCopy, handlers.onCopy)),
     ),
   );
