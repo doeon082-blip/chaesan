@@ -28,7 +28,12 @@ class LLMResult:
 
 
 class LLMError(RuntimeError):
-    """LLM을 부를 수 없거나 응답을 받지 못했다. 메시지에는 내부 주소·모델 이름·예외 상세를 담지 않는다(상세는 어댑터 로그에만)."""
+    """LLM을 부를 수 없거나 응답을 받지 못했다. 메시지에는 내부 주소·모델 이름·예외 상세를 담지 않는다(상세는 어댑터 로그에만).
+    quota=True는 사용량 한도(HTTP 429) 때문이라는 뜻이다: 엔진이 '사용량 안내'와 '일반 오류 안내'를 가른다."""
+
+    def __init__(self, message: str = "", *, quota: bool = False) -> None:
+        super().__init__(message)
+        self.quota = quota
 
 
 class DB(Protocol):

@@ -109,6 +109,7 @@ def test_workers_http_errors_become_generic_and_never_leak_secrets(status: int, 
     with caplog.at_level("DEBUG"), pytest.raises(LLMError) as err:
         call(workers(lambda r: httpx.Response(status, text=body)))  # type: ignore[arg-type]
     assert str(err.value) == PUBLIC_ERROR
+    assert err.value.quota is (status == 429)  # 사용량 한도(429)만 quota로 표시된다
     logged = caplog.text
     assert TOKEN not in logged and ACCOUNT not in logged and "internal detail" not in logged
     assert str(status) in logged  # 원인 파악용으로 상태 코드만 남는다

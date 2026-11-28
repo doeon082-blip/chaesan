@@ -52,7 +52,7 @@ async def _complete(
     except httpx.HTTPStatusError as exc:
         # 상태 코드만 남긴다(401=토큰 문제, 429=한도, 5xx=상대 서버). 본문·주소·헤더는 남기지 않는다.
         logger.warning("llm call failed: HTTP %s", exc.response.status_code)
-        raise LLMError(PUBLIC_ERROR) from exc
+        raise LLMError(PUBLIC_ERROR, quota=exc.response.status_code == 429) from exc
     except (httpx.HTTPError, KeyError, IndexError, ValueError, TypeError) as exc:
         logger.warning("llm call failed: %s", type(exc).__name__)
         raise LLMError(PUBLIC_ERROR) from exc
