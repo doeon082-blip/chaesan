@@ -9,7 +9,7 @@ export function evidenceTable(table, expanded, onToggle) {
     "table",
     {},
     el("caption", { text: `근거 표 (${table.total}행 중 ${shown.length}행)` }),
-    el("thead", {}, el("tr", {}, table.columns.map((c) => el("th", { scope: "col", text: c })))),
+    el("thead", {}, el("tr", {}, table.headers.map((c) => el("th", { scope: "col", text: c })))),
     el("tbody", {}, shown.map((row) => el("tr", {}, row.map((cell) => el("td", { class: cell.numeric ? "num" : "", text: cell.text }))))),
   );
   const wrap = el("div", { class: "table-wrap", tabindex: "0", role: "region", "aria-label": "근거 표(가로로 밀어 볼 수 있어요)" }, grid);

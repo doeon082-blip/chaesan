@@ -30,7 +30,7 @@ export function toViewModel(data) {
       .filter((b) => typeof b === "string" && b.length > 0)
       .map((b) => ({ text: b, alert: ALERT_BADGE.test(b) })),
     corrections: (Array.isArray(data.corrections) ? data.corrections : []).filter((c) => typeof c === "string"),
-    table: tableOf(data.evidence_rows),
+    table: tableOf(data.evidence_rows, isObject(data.column_labels) ? data.column_labels : {}),
     documents: documentsOf(data.documents),
     sources: sourcesOf(data.sources),
     notice: text(data.notice),
