@@ -182,3 +182,33 @@ def test_unexpected_server_error_shows_only_a_generic_message() -> None:
     assert res.status_code == 500
     assert res.json() == {"detail": MSG_ERROR}
     assert not any(w in res.text for w in ("SECRET", "/Users", "token", "sqlite3", "Traceback"))
+
+
+def test_contact_email_is_filled_in_by_the_server_and_never_stored_in_repo_files() -> None:
+    """문의 이메일은 환경 설정에서 와서 안내 페이지에 들어가고(HTML 문자는 이스케이프), 저장소의 화면 파일에는 이메일이 없다."""
+    import re
+
+    from app.chaesan.local.app import CONTACT_PLACEHOLDER, PublicFiles, valid_contact
+    from tests.test_chaesan_api import WEB
+
+    assert valid_contact("a.b+c@example.com") == "a.b+c@example.com"
+    for bad in (None, "", "no-at-sign", "a@b", '"><script>@x.com', "a b@x.com", "a@x.com\n<b>"):
+        assert valid_contact(bad) is None, bad
+    for html_file in WEB.glob("*.html"):
+        assert not re.search(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", html_file.read_text(encoding="utf-8")), (
+            html_file.name
+        )
+    assert CONTACT_PLACEHOLDER in (WEB / "privacy.html").read_text(encoding="utf-8")
+
+    from fastapi import FastAPI
+
+    def page(contact: str | None, name: str) -> str:
+        app = FastAPI()
+        app.mount("/", PublicFiles(directory=WEB, html=True, contact=contact), name="web")
+        return str(TestClient(app).get("/" + name).text)
+
+    shown = page("kim@example.com", "privacy.html")
+    assert "kim@example.com" in shown and CONTACT_PLACEHOLDER not in shown
+    assert CONTACT_PLACEHOLDER in page(None, "privacy.html")  # 설정이 없으면 자리 문구가 그대로
+    assert CONTACT_PLACEHOLDER in page("not-an-email", "privacy.html")  # 이메일 모양이 아니면 무시
+    assert "kim@example.com" not in page("kim@example.com", "index.html")  # 다른 페이지에는 넣지 않는다
