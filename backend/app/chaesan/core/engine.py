@@ -202,7 +202,7 @@ class Engine:
             clean = guard.check_user_input(question)
         except guard.InjectionBlocked:
             return None
-        if smalltalk.detect(clean) is not None:
+        if smalltalk.detect(clean) is not None or smalltalk.is_foreign(clean):
             return None
         fixed = self._corrector.correct(clean)
         return None if fixed.needs_confirmation else fixed.text
@@ -252,6 +252,8 @@ class Engine:
         kind = smalltalk.detect(clean)
         if kind is not None:  # 인사·도움말·자기소개: AI를 부르지 않고 안내 카드로 끝낸다(자료를 근거로 한 답이 아니다)
             return AnswerCard("info", smalltalk.reply(kind))
+        if smalltalk.is_foreign(clean):  # 한국어가 아닌 질문: AI를 부르지 않고 한국어로 물어 달라고 안내한다
+            return AnswerCard("info", smalltalk.FOREIGN_NOTICE)
         now = await self._clock.now()
         today = now.date()
         fixed = self._corrector.correct(clean)

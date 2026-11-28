@@ -47,6 +47,24 @@ EXAMPLES: Final[tuple[tuple[str, str], ...]] = (
 )
 
 
+FOREIGN_NOTICE: Final = (
+    "지금은 한국어로 쓴 질문에만 정확히 답할 수 있어요. 한국어로 다시 물어봐 주세요. "
+    "(Chaesan currently answers questions written in Korean only. Please ask in Korean.)"
+)
+_MIN_LETTERS: Final = 3  # 글자(문자)가 이보다 적으면(숫자·기호·이모지뿐) 언어를 판단하지 않는다
+_KOREAN_SHARE: Final = 0.2  # 글자 중 한글(자모 포함)이 이 비율보다 적으면 한국어 질문이 아니라고 본다
+
+
+def is_foreign(text: str) -> bool:
+    """질문이 한국어가 아닌가(영어·일본어·중국어 등). 글자의 20% 이상이 한글인 질문(KSPO 올림픽공원 주차)은 한국어로 본다.
+    왜: 후보 선정·오타 보정·검색이 한국어 낱말 기준이라 다른 언어는 엉뚱한 답이 날 수 있다(측정 전이라 안내만 한다)."""
+    letters = [c for c in text if c.isalpha()]
+    if len(letters) < _MIN_LETTERS:
+        return False
+    korean = sum(1 for c in letters if "가" <= c <= "힣" or "ㄱ" <= c <= "ㅣ")
+    return korean / len(letters) < _KOREAN_SHARE
+
+
 def detect(text: str) -> Kind | None:
     """질문 전체가 인사·도움말·자기소개이면 그 종류, 아니면 None(보통 질문으로 처리)."""
     s = _SQUASH.sub("", text.lower())

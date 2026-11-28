@@ -112,3 +112,34 @@ def test_api_returns_200_info_and_never_charges_the_budget() -> None:
 def test_info_answer_has_no_symbols_the_proposal_avoids() -> None:
     text = smalltalk.reply("help")
     assert not re.search(r"[①②③→—·※]", text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "What is Olympic Park?",
+        "How many cars parked in July 2024?",
+        "オリンピック公園の駐車料金は?",
+        "奥林匹克公园停车费多少",
+        "Où est le parc olympique ?",
+    ],
+)
+def test_non_korean_questions_are_foreign(text: str) -> None:
+    assert smalltalk.is_foreign(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "올림픽공원 주차 요금 알려줘",
+        "KSPO 올림픽공원 주차 알려줘",
+        "ㅇㅍㄱㅇ ㅈㅊ ㅇㄱ",
+        "12345",
+        "🙂🙂🙂",
+        "?",
+        "ab",
+        "2024년 7월 입차 합계 is?",
+    ],
+)
+def test_korean_mixed_digits_emoji_and_tiny_inputs_are_not_foreign(text: str) -> None:
+    assert not smalltalk.is_foreign(text)
