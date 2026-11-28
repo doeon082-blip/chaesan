@@ -269,7 +269,9 @@ def test_empty_and_long_questions(env: SimpleNamespace) -> None:
 
 
 def test_typos_are_corrected_and_reported(env: SimpleNamespace) -> None:
-    llm = ScriptedLLM(plan(intent="unknown", answerable=False))
+    llm = ScriptedLLM(
+        plan(intent="unknown", answerable=False), plan(intent="unknown", answerable=False)
+    )  # 직접 언급이 있으면 한 번 더 확인한다
     card = run(make(env, llm).ask("올팍 수영징 강좌 알려줘"))
     assert card.corrections == ["'올팍'을 '올림픽공원'으로 읽었어요", "'수영징'을 '수영장'으로 읽었어요"]
     user = llm.calls[0][1]
@@ -320,11 +322,13 @@ def test_date_weekday_conflict_asks_back(env: SimpleNamespace) -> None:
 
 def test_not_answerable_is_unknown_and_recorded(env: SimpleNamespace) -> None:
     sink = ListSink()
-    llm = ScriptedLLM(plan(intent="unknown", answerable=False))
+    llm = ScriptedLLM(
+        plan(intent="unknown", answerable=False), plan(intent="unknown", answerable=False)
+    )  # 직접 언급이 있으면 한 번 더 확인한다
     card = run(make(env, llm, sink=sink).ask("스포츠센터는 몇 시에 가면 한산해?"))
     assert card.status == "unknown"
     assert "추측" in card.answer
-    assert card.meta["llm_calls"] == 1  # 설명은 부르지 않는다
+    assert card.meta["llm_calls"] == 2  # 계획 + 재확인, 설명은 부르지 않는다
     assert [r["reason"] for r in sink.records] == ["no_data"]
     assert sink.records[0]["month"] == "2026-11"
 
@@ -341,7 +345,11 @@ def test_no_evidence_is_unknown_and_recorded(env: SimpleNamespace) -> None:
 def test_demand_record_never_contains_the_question(env: SimpleNamespace) -> None:
     sink = ListSink()
     q = "홍길동(010-1234-5678)인데 테니스장 야간 이용자는 몇 명이야?"
-    run(make(env, ScriptedLLM(plan(intent="unknown", answerable=False)), sink=sink).ask(q))
+    run(
+        make(env, ScriptedLLM(plan(intent="unknown", answerable=False), plan(intent="unknown", answerable=False)), sink=sink).ask(
+            q
+        )
+    )
     blob = json.dumps(sink.records, ensure_ascii=False)
     assert "홍길동" not in blob
     assert "1234" not in blob
@@ -355,7 +363,11 @@ def test_sink_failure_does_not_break_the_answer(env: SimpleNamespace) -> None:
         async def record(self, record: dict[str, Any]) -> None:
             raise OSError("disk full")
 
-    card = run(make(env, ScriptedLLM(plan(intent="unknown", answerable=False)), sink=Broken()).ask(TENNIS_Q))
+    card = run(
+        make(
+            env, ScriptedLLM(plan(intent="unknown", answerable=False), plan(intent="unknown", answerable=False)), sink=Broken()
+        ).ask(TENNIS_Q)
+    )
     assert card.status == "unknown"
 
 
@@ -728,3 +740,19 @@ def test_explanation_prompt_does_not_leak_example_phrases_or_skip_entity_check(e
     assert "단위는 확인되지 않았어요" not in prompt  # 베낄 수 있는 구체 문구를 두지 않는다
     assert "해당이 없으면 아무것도 덧붙이지 않는다" in prompt
     assert "어디에도 나오지 않으면 비슷해 보이는 다른 항목으로 대신 답하지 말고" in prompt
+
+
+def test_direct_mention_gets_one_more_look_but_unknown_does_not(env: SimpleNamespace) -> None:
+    """데이터 이름을 직접 말했는데 첫 계획이 '답할 수 없음'이면 한 번 더 판단한다. 직접 언급이 없으면 다시 묻지 않는다."""
+    no = plan(intent="unknown", answerable=False)
+    llm = ScriptedLLM(
+        no,
+        plan(intent="data", card_ids=["15133891"], sql="SELECT SUM(users) AS n FROM t_15133891"),
+        {"answer": "합계예요.", "answers_question": True},
+    )
+    card = run(make(env, llm).ask("테니스장 이용자는 모두 몇 명이야?"))
+    assert card.status in {"answered", "unknown"} and card.meta["llm_calls"] >= 2
+    assert "정말 답할 수 없는지" in llm.calls[1][1] or "다시 판단한다" in llm.calls[1][1]
+    nothing = ScriptedLLM(no)
+    card = run(make(env, nothing).ask("한체산 직원 평균 연봉이 얼마야?"))
+    assert card.status == "unknown" and card.meta["llm_calls"] == 1  # 직접 언급이 없으면 재확인하지 않는다

@@ -290,6 +290,7 @@ class Engine:
     ) -> tuple[Plan | None, _Evidence | None]:
         cands = {c.card.id: c.card for c in ranking.candidates}
         feedback: str | None = None
+        direct_names = ", ".join(c.card.name for c in ranking.candidates if c.direct)[:120]
         for attempt in range(2):  # 계획 1회 + 재계획 1회
             parts = build_plan_prompt(q, today, when, ranking.candidates, feedback)
             # 재계획은 온도를 올린다: 온도 0이면 같은 입력에 같은 출력이 나와 거부된 계획을 그대로 되풀이한다(실제 모델에서 관찰)
@@ -298,6 +299,12 @@ class Engine:
                 data = await self._llm_json(ctx, parts, PLAN_SCHEMA, PLAN_MAX_TOKENS, temperature)
                 plan = parse_plan(data, cands, period_ok=bool(when and when.start and when.end))
                 if not plan.answerable:
+                    if attempt == 0 and direct_names:
+                        # 질문이 데이터 이름을 직접 말했는데 첫 계획이 '답할 수 없음'이면 한 번 더 판단한다.
+                        # 온도 0에서도 호출마다 판단이 달라져(같은 질문 8번 중 3번 '모른다') 있는 자료를 놓친다.
+                        # 근거 없는 질문(직접 언급 없음)은 다시 묻지 않는다.
+                        feedback = f"질문이 직접 가리키는 자료({direct_names})가 후보에 있다. 그 자료로 다시 판단한다"
+                        continue
                     return plan, None
                 return plan, await self._execute(plan, q, when, cands, ctx)
             except guard.OutputRejected:
