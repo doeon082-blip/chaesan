@@ -150,6 +150,7 @@ def test_data_question_is_answered_with_sources_and_badges(env: SimpleNamespace)
     assert card.meta["llm_calls"] == 2
     assert len(card.meta["llm_ms"]) == 2  # 호출마다 걸린 시간이 하나씩 남는다
     assert all(isinstance(ms, int) and ms >= 0 for ms in card.meta["llm_ms"])
+    assert card.meta["ai_written"] is True  # 숫자 대조를 통과한 AI 문장
     assert card.meta["input_tokens"] == 200
     assert "비공식" in card.notice
     assert json.loads(json.dumps(card.to_dict(), ensure_ascii=False))  # 그대로 JSON이 된다

@@ -128,6 +128,7 @@ class _Ctx:
     llm_ms: list[int] = field(default_factory=list)  # AI 호출 한 번마다 걸린 시간(밀리초): 느린 응답이 AI 탓인지 가르는 용도
     ai_failed: bool = False  # AI 서버 오류로 코드 전용 경로로 넘어왔는가(하루 한도 초과와 구분한다)
     quota: bool = False  # 그 오류가 사용량 한도(HTTP 429)였는가
+    ai_written: bool = False  # 답 문장을 AI가 썼는가(숫자 대조까지 통과한 설명만 True, 대체 문장이면 False)
     no_ai: bool = False  # True면 AI를 부르지 않고 코드로만 답한다(하루 한도 초과·AI 서버 오류 때)
     intent: str = "unknown"
     plan_ok: bool = False
@@ -239,6 +240,7 @@ class Engine:
             "plan_ok": ctx.plan_ok,
             "hangul_number": ctx.hangul_number,
             "no_ai": ctx.no_ai,
+            "ai_written": ctx.ai_written,
         }
         return card
 
@@ -569,6 +571,7 @@ class Engine:
                 ctx.hangul_number = has_hangul_number(text)
                 if not unsupported and not ctx.hangul_number:
                     answer = text  # 숫자 대조를 통과한 설명만 쓴다. 아니면 숫자 없는 대체 답 + 근거 표
+                    ctx.ai_written = True
         except (guard.OutputRejected, _Budget):
             logger.info("chaesan explanation skipped")
         badges: list[str] = [NO_AI_BADGE] if ctx.no_ai else []
