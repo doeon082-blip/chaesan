@@ -58,7 +58,6 @@ ASK_LIMIT_PER_MINUTE = 10  # 질문 한 번에 LLM을 최대 3번 부르므로 �
 MAX_RUNNING = 2  # 동시에 처리하는 질문 수(로컬 LLM 한 대가 감당할 수준)
 MAX_WAITING = 4  # 처리 순서를 기다리는 질문 수. 넘치면 기다리게 하지 않고 바로 503
 MSG_BUSY = "지금은 질문이 많아요. 잠시 후 다시 물어봐 주세요."
-MSG_DAILY_LIMIT = "오늘 쓸 수 있는 AI 사용량을 모두 썼어요. 내일 다시 물어봐 주세요. 예시 질문은 계속 볼 수 있어요."
 
 
 class Gate:
@@ -246,11 +245,13 @@ def create_app(
     async def ask(request: Request) -> JSONResponse:
         body = await read_question(request)
         ip = client_ip(request)
-        if daily.check(ip) is not None:  # AI를 부르기 전에 막는다(예산을 쓰지 않는다)
-            request.state.usage = {"q_len": len(body.question), "result": "daily_limit"}
-            raise HTTPException(status_code=429, detail=MSG_DAILY_LIMIT)
+        over_limit = daily.check(ip) is not None  # 하루 AI 사용량을 넘었으면 AI를 부르지 않고 코드로만 답한다(예산을 쓰지 않는다)
         async with limiter.enter():
-            card = await request.app.state.engine.ask(body.question)
+            card = await (
+                request.app.state.engine.ask(body.question, ai=False)
+                if over_limit
+                else request.app.state.engine.ask(body.question)
+            )
         daily.charge(ip, estimate_neurons(int(card.meta.get("input_tokens") or 0), int(card.meta.get("output_tokens") or 0)))
         # 처리 결과 요약만 남긴다(질문·답변 글자는 싣지 않는다). 사용 기록 미들웨어가 요청 기록에 합쳐 쓴다.
         now = datetime.now(KST)
@@ -258,6 +259,7 @@ def create_app(
             "q_len": len(body.question),
             "q_hash": pseudonym(body.question, now),
             "result": card.status,
+            "no_ai": bool(over_limit or card.meta.get("no_ai")),
             "llm": getattr(request.app.state.engine, "llm_label", "unknown"),  # 이름을 모르는 엔진도 기록은 계속
             "intent": card.meta.get("intent"),
             "llm_calls": card.meta.get("llm_calls"),
