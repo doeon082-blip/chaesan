@@ -14,3 +14,8 @@
 .doc .todo { background: var(--warn-bg); color: var(--warn); border-radius: 6px; padding: 0 6px; }
 .doc .legal-nav { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--line); font-size: .9rem; }
 .doc pre { white-space: pre-wrap; background: var(--surface-2); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; font-size: .82rem; line-height: 1.55; overflow-x: auto; }
+.demand-form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 18px 0 6px; }
+.demand-form input { flex: 1 1 220px; min-height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.demand-form button { min-height: 40px; padding: 0 16px; border: 0; border-radius: 10px; background: var(--brand); color: #fff; font-weight: 700; }
+.doc caption { text-align: left; font-weight: 700; padding: 8px 12px; }
+.doc .table-wrap + .table-wrap, .doc #demand-result .table-wrap { margin-top: 14px; }
