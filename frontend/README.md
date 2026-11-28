@@ -29,7 +29,7 @@ js/view-model.js        view-model/ 입구
 js/view-model/          서버 응답을 화면 값으로(DOM 없음): answer(숫자 미확인이면 답을 숨김), table(표, 그래프 값),
                         documents, sources, failure, follow-ups, constants, guards
 js/lib/                 dom(textContent만 쓰는 요소 생성) / safe-url(https+허용 도메인) / format / lane / mode
-img/                    직접 그린 올림픽공원 풍경 5장(밝은 판과 어두운 판, hero-N-light/dark.svg), 갈래 아이콘, 로고
+img/                    AI로 생성한 올림픽공원 풍경 일러스트 5장(밝은 판과 어두운 판, hero-N-light/dark.svg), 갈래 아이콘, 로고
 data/examples.json      실제 엔진이 낸 미리 계산한 답 10개(backend/eval/build_examples.py가 생성)
 tests/                  node --test 시험(링크 검사, 값 정리, 서버 호출, 상태, 예비 모드)
 ```
