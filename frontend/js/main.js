@@ -5,13 +5,14 @@ import { askServer } from "./api.js";
 import { canCopyToClipboard, copyAnswer } from "./clipboard.js";
 import { createComposer } from "./composer.js";
 import { loadExamples } from "./examples.js";
+import { startRotatingHint } from "./placeholder.js";
 import { renderSuggestions, renderThread } from "./render.js";
 import { scrollForNew } from "./scroll.js";
 import { addAnswer, addQuestion, clearChat, createStore, initialState, setStep, setView, toggleAnswer, toggleRows } from "./state.js";
 import { failureViewModel, toViewModel } from "./view-model.js";
 import { detectOffline } from "./lib/mode.js";
 
-const STEP_DELAYS_MS = [3000, 7000]; // 진행 표시를 0초 → 3초 → 7초에 바꾼다(서버가 실제 단계를 알려 주지 않는다)
+const STEP_DELAYS_MS = [3000, 7000, 12000, 25000]; // 진행 표시를 0초 → 3초 → 7초에 바꾸고, 12초·25초에는 '오래 걸려요' 안내를 띄운다(서버가 실제 단계를 알려 주지 않는다)
 
 const $ = (id) => document.getElementById(id);
 const thread = $("thread");
@@ -23,6 +24,7 @@ const offline = detectOffline(location.search, location.hostname);
 const store = createStore(initialState({ offline }));
 const isBusy = () => store.get().phase === "loading";
 let examples = [];
+const hint = startRotatingHint($("q"));
 let timers = [];
 let shown = 0; // 마지막으로 그린 메시지 수(새 메시지가 생겼을 때만 스크롤하려고)
 
@@ -99,5 +101,6 @@ $("offline-banner").hidden = !offline;
 store.update((s) => s); // 첫 화면 그리기(hero 표시)
 loadExamples().then((list) => {
   examples = list;
+  hint.setQuestions(list.map((e) => e.question));
   renderSuggestions(examples, $("suggestions"), handlers.onPick);
 });
