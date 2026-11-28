@@ -341,6 +341,7 @@ def test_page_source_has_no_dangerous_patterns() -> None:
         ):
             assert bad not in code, f"{path.name}: {bad}"
         code = code.replace("http://www.w3.org/2000/svg", "")  # SVG 이름공간 표기(주소 호출이 아님)
+        code = code.replace("https://www.ksponco.or.kr", "")  # 기관 누리집으로 가는 링크 하나만 예외(허용 도메인, 상수로만 둔다)
         assert not re.search(r"https?://", code), path.name
     assert not re.search(r"\son[a-z]+\s*=", HTML)  # onclick= 같은 인라인 핸들러 없음
     assert "style=" not in HTML and "<style" not in HTML  # 인라인 스타일은 CSP에 막힌다
@@ -495,3 +496,11 @@ def test_legal_pages_exist_are_linked_from_the_main_page_and_match_the_project_l
     for must in ("개인정보 보호책임자", "처리 위탁과 국외 이전", "개인정보 처리방침", "118"):
         assert must in privacy, must
     assert "AI가 작성" in (WEB / "terms.html").read_text(encoding="utf-8")
+
+
+def test_front_constants_match_the_server_values() -> None:
+    """화면이 서버와 맞춰 쓰는 고정 문구(AI 없이 찾은 결과 배지)가 서버 값과 같다."""
+    from app.chaesan.core.engine import NO_AI_BADGE
+
+    constants = (WEB / "js" / "view-model" / "constants.js").read_text(encoding="utf-8")
+    assert f'NO_AI_BADGE = "{NO_AI_BADGE}"' in constants
