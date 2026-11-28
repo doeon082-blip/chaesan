@@ -240,9 +240,9 @@ def test_every_js_import_resolves_to_a_real_file() -> None:
             assert (path.parent / spec).resolve().is_file(), f"{path.name}: {spec}"
             checked += 1
     assert checked > 40
-    # 모든 js 파일이 어딘가에서 쓰인다(죽은 파일 없음): main.js에서 import로 닿을 수 있어야 한다
+    # 모든 js 파일이 어딘가에서 쓰인다(죽은 파일 없음): 시작점(main.js, 담당자 화면 demand.js)에서 import로 닿을 수 있어야 한다
     seen: set[Path] = set()
-    todo = [WEB / "js" / "main.js"]
+    todo = [WEB / "js" / "main.js", WEB / "js" / "demand.js"]
     while todo:
         current = todo.pop()
         if current in seen:

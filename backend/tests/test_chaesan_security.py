@@ -109,7 +109,18 @@ def test_rotating_ipv6_addresses_or_garbage_headers_cannot_evade_the_limit_key()
 def test_public_allowlist_covers_exactly_what_the_page_needs() -> None:
     """허용 목록이 실제 화면 파일과 맞아야 한다: 빠지면 화면이 깨지고, 넘치면 불필요한 파일이 나간다."""
     top_level = {p.name for p in WEB.iterdir() if not p.name.startswith(".")}
-    needed = {"index.html", "privacy.html", "terms.html", "licenses.html", "favicon.svg", "css", "js", "img", "data"}
+    needed = {
+        "index.html",
+        "privacy.html",
+        "terms.html",
+        "licenses.html",
+        "demand.html",
+        "favicon.svg",
+        "css",
+        "js",
+        "img",
+        "data",
+    }
     assert needed == PUBLIC_ENTRIES
     assert needed <= top_level
     engine = Engine(db=NoDB(), llm=FakeLLM(UNKNOWN), clock=Clock(), catalog=Catalog({}, {}), vocab=Vocab({}, {}))
