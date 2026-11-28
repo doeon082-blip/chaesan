@@ -14,6 +14,7 @@
 <meta property="og:title" content="채산 · 한체산 데이터 길라잡이 (비공식)">
 <meta property="og:description" content="한국체육산업개발의 개방 데이터와 공개 기록을 근거로, 출처와 함께 답하는 비공식 안내 서비스">
 <title>채산 · 한체산 데이터 길라잡이 (비공식)</title>
+<script src="js/theme-boot.js"></script>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="css/base.css">
 <link rel="stylesheet" href="css/layout.css">
@@ -32,10 +33,9 @@
       <span class="brand-name">채산</span>
       <span class="tag">비공식</span>
     </a>
-    <div class="size-ctl" id="size-ctl" role="group" aria-label="글자 크기">
-      <button type="button" data-size="md" class="size-md" aria-pressed="true" aria-label="글자 기본 크기">가</button>
-      <button type="button" data-size="lg" class="size-lg" aria-pressed="false" aria-label="글자 크게">가</button>
-      <button type="button" data-size="xl" class="size-xl" aria-pressed="false" aria-label="글자 아주 크게">가</button>
+    <div class="top-actions">
+      <button id="theme-toggle" type="button" class="icon-btn" aria-label="어두운 화면으로 바꾸기"><i class="icon icon-moon" aria-hidden="true"></i></button>
+      <button id="settings-open" type="button" class="icon-btn" aria-haspopup="dialog" aria-label="설정 열기"><i class="icon icon-gear" aria-hidden="true"></i></button>
     </div>
     <button id="new-chat" type="button" class="btn-ghost" hidden>
       <i class="icon icon-plus" aria-hidden="true"></i><span>새 대화</span>
@@ -82,6 +82,49 @@
   <p id="dock-hint" class="dock-hint"><strong>비공식</strong> 서비스 · 답은 틀릴 수 있어요 · 각 질문은 따로 답해요 · <a href="privacy.html">질문 전송과 개인정보 안내</a></p>
   <nav class="legal-links" aria-label="법적 안내"><a href="privacy.html">개인정보 처리방침</a><a href="terms.html">이용 안내</a><a href="licenses.html">라이선스와 출처</a></nav>
 </footer>
+
+<dialog id="settings" class="settings" aria-labelledby="settings-title">
+  <div class="settings-head">
+    <h2 id="settings-title">설정</h2>
+    <button id="settings-close" type="button" class="btn-ghost">닫기</button>
+  </div>
+  <form id="settings-form" class="settings-form" autocomplete="off">
+    <fieldset>
+      <legend>글자 크기</legend>
+      <label><input type="radio" name="size" value="md"> 기본</label>
+      <label><input type="radio" name="size" value="lg"> 크게</label>
+      <label><input type="radio" name="size" value="xl"> 아주 크게</label>
+    </fieldset>
+    <fieldset>
+      <legend>화면 모드</legend>
+      <label><input type="radio" name="theme" value="auto"> 기기 설정 따르기</label>
+      <label><input type="radio" name="theme" value="light"> 밝게</label>
+      <label><input type="radio" name="theme" value="dark"> 어둡게</label>
+    </fieldset>
+    <fieldset>
+      <legend>글자와 테두리 대비</legend>
+      <label><input type="radio" name="contrast" value="normal"> 기본</label>
+      <label><input type="radio" name="contrast" value="high"> 더 진하게</label>
+    </fieldset>
+    <fieldset>
+      <legend>줄 간격</legend>
+      <label><input type="radio" name="spacing" value="normal"> 기본</label>
+      <label><input type="radio" name="spacing" value="wide"> 넓게</label>
+    </fieldset>
+    <fieldset>
+      <legend>움직임</legend>
+      <label><input type="radio" name="motion" value="normal"> 기본</label>
+      <label><input type="radio" name="motion" value="reduce"> 줄이기</label>
+    </fieldset>
+    <fieldset>
+      <legend>입력창 예시 문구</legend>
+      <label><input type="radio" name="hints" value="on"> 돌려 가며 보이기</label>
+      <label><input type="radio" name="hints" value="off"> 고정</label>
+    </fieldset>
+    <p class="note">설정은 이 기기의 브라우저에만 저장돼요. 질문과 답은 저장하지 않아요.</p>
+    <button id="settings-reset" type="button" class="btn-ghost">처음 설정으로</button>
+  </form>
+</dialog>
 <noscript><p class="banner">이 화면은 자바스크립트가 있어야 동작해요.</p></noscript>
 </body>
 </html>
