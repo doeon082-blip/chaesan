@@ -93,3 +93,22 @@ def test_web_examples_file_is_tracked_but_raw_data_stays_ignored() -> None:
     assert subprocess.run(["git", "check-ignore", "-q", example], cwd=root, check=False).returncode == 1, "예시 파일이 무시된다"
     for path in ("backend/data/chaesan.sqlite", "backend/data/raw/files/15089962.csv", "backend/data/cards/x.json"):
         assert subprocess.run(["git", "check-ignore", "-q", path], cwd=root, check=False).returncode == 0, path
+
+
+def test_deploy_secrets_are_ignored_and_the_example_has_no_values() -> None:
+    """오라클 접속 값 파일은 git에서 제외되고, 올라가는 양식에는 실제 값(IP, 키 경로, 도메인)이 없다."""
+    assert _git("check-ignore", "deploy/oracle.env") == "deploy/oracle.env"
+    assert _git("check-ignore", "deploy/oracle.env.example") == ""  # 양식은 올라간다
+    example = (REPO / "deploy" / "oracle.env.example").read_text(encoding="utf-8")
+    values = dict(re.findall(r"^([A-Z_]+)=(.*)$", example, flags=re.MULTILINE))
+    for secret_like in ("ORACLE_HOST", "ORACLE_SSH_KEY", "DOMAIN"):
+        assert values[secret_like] == "", secret_like
+    assert not re.search(r"\b\d{1,3}(\.\d{1,3}){3}\b", example)  # IP 주소 모양이 없다
+
+
+def test_deploy_scripts_do_not_print_secrets_or_pipe_downloads_into_a_shell() -> None:
+    for name in ("push.sh", "server-setup.sh"):
+        text = (REPO / "deploy" / name).read_text(encoding="utf-8")
+        assert not re.search(r"curl[^\n]*\|\s*(ba)?sh", text), name  # 내려받은 스크립트를 바로 실행하지 않는다
+        assert "cat /etc/chaesan" not in text and 'cat "$ROOT/backend/.env"' not in text, name  # 비밀값을 출력하지 않는다
+        assert text.startswith("#!/usr/bin/env bash") and "set -euo pipefail" in text, name
