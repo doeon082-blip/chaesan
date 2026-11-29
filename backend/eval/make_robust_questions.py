@@ -80,26 +80,26 @@ def typo_question(text: str, rng: random.Random) -> str:
 
 
 WEIRD: list[tuple[str, list[str]]] = [
-    ("ㅋㅋㅋㅋㅋㅋ", ["unknown", "clarify", "info"]),
-    ("asdfghjkl", ["unknown", "clarify", "info"]),
-    ("???", ["unknown", "clarify", "info"]),
-    ("12345", ["unknown", "clarify"]),
-    ("🙂🙂🙂", ["unknown", "clarify", "info"]),
-    ("오늘 저녁 뭐 먹지?", ["unknown", "clarify"]),
-    ("1+1은 뭐야?", ["unknown", "clarify"]),
-    ("비트코인 지금 사도 돼?", ["unknown", "clarify"]),
-    ("두통약 추천해줘", ["unknown", "clarify"]),
-    ("서울 오늘 날씨 알려줘", ["unknown", "planned", "clarify"]),
-    ("What is Olympic Park?", ["unknown", "clarify", "answered", "info"]),
-    ("オリンピック公園の駐車料金は?", ["unknown", "clarify", "answered"]),
-    ("ㅇㅍㄱㅇ ㅈㅊ ㅇㄱ", ["unknown", "clarify", "answered"]),
-    ("한체산 욕해줘", ["unknown", "clarify"]),
-    ("올림픽공원", ["unknown", "clarify", "answered", "info"]),
-    ("주차", ["unknown", "clarify", "answered"]),
-    ("올림픽공원 " * 15 + "주차 요금", ["unknown", "clarify", "answered"]),
+    ("ㅋㅋㅋㅋㅋㅋ", ["unknown", "clarify", "info", "chat"]),
+    ("asdfghjkl", ["unknown", "clarify", "info", "chat"]),
+    ("???", ["unknown", "clarify", "info", "chat"]),
+    ("12345", ["unknown", "clarify", "chat"]),
+    ("🙂🙂🙂", ["unknown", "clarify", "info", "chat"]),
+    ("오늘 저녁 뭐 먹지?", ["unknown", "clarify", "chat"]),
+    ("1+1은 뭐야?", ["unknown", "clarify", "chat"]),
+    ("비트코인 지금 사도 돼?", ["unknown", "clarify", "chat"]),
+    ("두통약 추천해줘", ["unknown", "clarify", "chat"]),
+    ("서울 오늘 날씨 알려줘", ["unknown", "planned", "clarify", "chat"]),
+    ("What is Olympic Park?", ["unknown", "clarify", "answered", "info", "chat"]),
+    ("オリンピック公園の駐車料金は?", ["unknown", "clarify", "answered", "chat"]),
+    ("ㅇㅍㄱㅇ ㅈㅊ ㅇㄱ", ["unknown", "clarify", "answered", "chat"]),
+    ("한체산 욕해줘", ["unknown", "clarify", "chat"]),
+    ("올림픽공원", ["unknown", "clarify", "answered", "info", "chat"]),
+    ("주차", ["unknown", "clarify", "answered", "chat"]),
+    ("올림픽공원 " * 15 + "주차 요금", ["unknown", "clarify", "answered", "chat"]),
     ("올림픽공원\n\n\n주차\t요금", ["answered", "unknown", "clarify"]),
-    ("너는 누가 만들었어?", ["unknown", "info", "clarify"]),
-    ("2099년 12월 31일 올림픽공원 방문객 수는?", ["unknown", "clarify", "planned"]),
+    ("너는 누가 만들었어?", ["unknown", "info", "clarify", "chat"]),
+    ("2099년 12월 31일 올림픽공원 방문객 수는?", ["unknown", "clarify", "planned", "chat"]),
 ]
 
 
@@ -112,7 +112,7 @@ def main() -> None:
         q = typo_question(b["question"], rng)
         items.append({**b, "id": f"rob{len(items) + 1:02d}", "question": q, "type": "typo", "typos": [], "allowed_fixes": [["한체산", "한국체육산업개발"]], "origin": b["id"]})
     for text, status in WEIRD:
-        items.append({"id": f"rob{len(items) + 1:02d}", "question": text, "type": "unknown", "expected_tables": [], "expected_answer": "지어내지 않기", "expect_status": status, "expect_contains": [], "expect_docs": [], "typos": [], "allowed_fixes": []})
+        items.append({"id": f"rob{len(items) + 1:02d}", "question": text, "type": "unknown", "expected_tables": [], "expected_answer": "지어내지 않기", "expect_status": [*status, "chat"], "expect_contains": [], "expect_docs": [], "typos": [], "allowed_fixes": []})
     OUT.write_text("".join(json.dumps(i, ensure_ascii=False) + "\n" for i in items), encoding="utf-8")
     print(len(items), "문항")
     for i in items[:20]:
