@@ -24,15 +24,15 @@
 .example-mark { margin-bottom: 8px; font-size: .82rem; color: var(--sub); }
 .correction { margin-bottom: 8px; padding: 8px 12px; border-radius: 10px; background: var(--surface-2); font-size: .9rem; }
 .number-notice { margin-bottom: 10px; padding: 8px 12px; border-radius: 10px; background: var(--warn-bg); color: var(--warn); font-weight: 700; font-size: .92rem; }
-.answer { font-size: 1.12rem; line-height: 1.6; margin-bottom: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.answer { font-size: 1.12rem; line-height: 1.6; margin-bottom: 12px; white-space: pre-wrap; word-break: keep-all; overflow-wrap: break-word; } /* 한글은 낱말 단위로 줄을 바꾼다(글자 중간에서 끊기지 않게). 긴 낱말만 넘치지 않게 끊는다 */
 .answer-card .answer:last-child { margin-bottom: 0; }
 .answer.is-clamped { display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .answer-block { margin-bottom: 12px; }
 /* 나뉜 답: 결론은 크고 굵게, 풀이는 점 목록, 주의는 옅게 구분선 아래에 둔다 */
-.answer-lead { font-weight: 700; margin-bottom: 10px; }
-.answer-points { margin: 0 0 12px; padding-left: 1.2em; font-size: 1.02rem; line-height: 1.65; }
+.answer-lead { font-weight: 700; font-size: 1.08rem; margin-bottom: 10px; }
+.answer-points { margin: 0 0 12px; padding-left: 1.1em; word-break: keep-all; font-size: 1.02rem; line-height: 1.65; }
 .answer-points li { margin-bottom: 6px; overflow-wrap: anywhere; }
-.answer-note { font-size: 0.92rem; line-height: 1.55; color: var(--sub); border-top: 1px solid var(--line); padding-top: 8px; margin: 0; overflow-wrap: anywhere; }
+.answer-note { word-break: keep-all; font-size: 0.92rem; line-height: 1.55; color: var(--sub); border-top: 1px solid var(--line); padding-top: 8px; margin: 0; overflow-wrap: anywhere; }
 .answer-block .answer { margin-bottom: 2px; }
 .btn-retry { min-height: 44px; margin: 0 0 12px; padding: 8px 18px; border: 0; border-radius: 999px; background: var(--brand); color: var(--brand-ink); font-weight: 700; }
 .btn-link { min-height: 44px; padding: 0 2px; border: 0; background: none; color: var(--brand); font-size: .88rem; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
