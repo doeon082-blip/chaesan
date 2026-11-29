@@ -1,12 +1,12 @@
 {
-  "generated_at": "2026-11-30T06:49:50+09:00",
+  "generated_at": "2026-11-30T06:51:27+09:00",
   "examples": [
     {
       "lane": "역사",
       "question": "한체산은 언제 설립됐어?",
       "response": {
         "status": "answered",
-        "answer": "기록을 훑어보니 1990년 07월에 설립되었네요. 1990년 07월에 자본금 6억원을 가지고 회사를 설립했어요. 올림픽공원 스포츠교실 운영과 시설 관리 업무를 시작했네요. 누리집 연혁 페이지를 사람이 저장한 것이라 내려받을 수 있는 데이터 파일은 없어요.",
+        "answer": "기록을 살펴보니 한국체육산업개발은 1990-07에 설립되었네요. 1990-07에 자본금 6억원을 가지고 회사를 설립했어요. 설립 당시 올림픽공원 스포츠교실 운영과 시설 관리 업무를 시작했네요. 누리집 연혁 페이지를 사람이 저장한 자료라 지금과는 다를 수 있어요.",
         "evidence_kind": "documents",
         "evidence_rows": [],
         "documents": [
@@ -135,258 +135,104 @@
       "question": "올림픽공원 주차장에서 2024년 7월 시간대별 입차 합계는?",
       "response": {
         "status": "answered",
-        "answer": "2024년 7월 입차 기록을 보니 오전 8시에 791대로 가장 많이 들어왔어요. 가져온 데이터 중 가장 많은 입차 대수는 791대(오전 8시)예요. 가장 적은 입차 대수는 1대(새벽 1시)였어요. 조회 상한에 닿아 50개 이상의 데이터가 있을 수 있어요.",
+        "answer": "2024년 7월 한 달 동안 올림픽공원 주차장에는 총 215,528대가 입차했어요. 시간대별로 보면 오전 8시에 20,762대로 가장 많은 차량이 들어왔고, 새벽 2시에 165대로 가장 적게 들어왔네요. 시간당 평균 입차 대수는 8,980.3대예요.",
         "evidence_kind": "table",
         "evidence_rows": [
           {
-            "date": "2024-07-01",
             "hour": 0,
-            "total_entries": 17
+            "total_entries": 316
           },
           {
-            "date": "2024-07-01",
             "hour": 1,
-            "total_entries": 17
+            "total_entries": 226
           },
           {
-            "date": "2024-07-01",
             "hour": 2,
-            "total_entries": 6
+            "total_entries": 165
           },
           {
-            "date": "2024-07-01",
             "hour": 3,
-            "total_entries": 9
+            "total_entries": 216
           },
           {
-            "date": "2024-07-01",
             "hour": 4,
-            "total_entries": 28
+            "total_entries": 602
           },
           {
-            "date": "2024-07-01",
             "hour": 5,
-            "total_entries": 377
+            "total_entries": 8118
           },
           {
-            "date": "2024-07-01",
             "hour": 6,
-            "total_entries": 379
+            "total_entries": 9100
           },
           {
-            "date": "2024-07-01",
             "hour": 7,
-            "total_entries": 334
+            "total_entries": 7951
           },
           {
-            "date": "2024-07-01",
             "hour": 8,
-            "total_entries": 791
+            "total_entries": 20762
           },
           {
-            "date": "2024-07-01",
             "hour": 9,
-            "total_entries": 538
+            "total_entries": 16804
           },
           {
-            "date": "2024-07-01",
             "hour": 10,
-            "total_entries": 499
+            "total_entries": 16386
           },
           {
-            "date": "2024-07-01",
             "hour": 11,
-            "total_entries": 327
+            "total_entries": 10702
           },
           {
-            "date": "2024-07-01",
             "hour": 12,
-            "total_entries": 323
+            "total_entries": 11742
           },
           {
-            "date": "2024-07-01",
             "hour": 13,
-            "total_entries": 410
+            "total_entries": 15988
           },
           {
-            "date": "2024-07-01",
             "hour": 14,
-            "total_entries": 363
+            "total_entries": 13283
           },
           {
-            "date": "2024-07-01",
             "hour": 15,
-            "total_entries": 353
+            "total_entries": 14247
           },
           {
-            "date": "2024-07-01",
             "hour": 16,
-            "total_entries": 368
+            "total_entries": 13653
           },
           {
-            "date": "2024-07-01",
             "hour": 17,
-            "total_entries": 467
+            "total_entries": 13555
           },
           {
-            "date": "2024-07-01",
             "hour": 18,
-            "total_entries": 539
+            "total_entries": 13747
           },
           {
-            "date": "2024-07-01",
             "hour": 19,
-            "total_entries": 471
+            "total_entries": 11733
           },
           {
-            "date": "2024-07-01",
             "hour": 20,
-            "total_entries": 364
+            "total_entries": 10334
           },
           {
-            "date": "2024-07-01",
             "hour": 21,
-            "total_entries": 106
+            "total_entries": 3820
           },
           {
-            "date": "2024-07-01",
             "hour": 22,
-            "total_entries": 36
+            "total_entries": 1481
           },
           {
-            "date": "2024-07-01",
             "hour": 23,
-            "total_entries": 9
-          },
-          {
-            "date": "2024-07-02",
-            "hour": 0,
-            "total_entries": 5
-          },
-          {
-            "date": "2024-07-02",
-            "hour": 1,
-            "total_entries": 1
-          },
-          {
-            "date": "2024-07-02",
-            "hour": 2,
-            "total_entries": 1
-          },
-          {
-            "date": "2024-07-02",
-            "hour": 3,
-            "total_entries": 8
-          },
-          {
-            "date": "2024-07-02",
-            "hour": 4,
-            "total_entries": 20
-          },
-          {
-            "date": "2024-07-02",
-            "hour": 5,
-            "total_entries": 387
-          },
-          {
-            "date": "2024-07-02",
-            "hour": 6,
-            "total_entries": 400
-          },
-          {
-            "date": "2024-07-02",
-            "hour": 7,
-            "total_entries": 295
-          },
-          {
-            "date": "2024-07-02",
-            "hour": 8,
-            "total_entries": 781
-          },
-          {
-            "date": "2024-07-02",
-            "hour": 9,
-            "total_entries": 631
-          },
-          {
-            "date": "2024-07-02",
-            "hour": 10,
-            "total_entries": 444
-          },
-          {
-            "date": "2024-07-02",
-            "hour": 11,
-            "total_entries": 266
-          },
-          {
-            "date": "2024-07-02",
-            "hour": 12,
-            "total_entries": 283
-          },
-          {
-            "date": "2024-07-02",
-            "hour": 13,
-            "total_entries": 393
-          },
-          {
-            "date": "2024-07-02",
-            "hour": 14,
-            "total_entries": 286
-          },
-          {
-            "date": "2024-07-02",
-            "hour": 15,
-            "total_entries": 361
-          },
-          {
-            "date": "2024-07-02",
-            "hour": 16,
-            "total_entries": 306
-          },
-          {
-            "date": "2024-07-02",
-            "hour": 17,
-            "total_entries": 416
-          },
-          {
-            "date": "2024-07-02",
-            "hour": 18,
-            "total_entries": 479
-          },
-          {
-            "date": "2024-07-02",
-            "hour": 19,
-            "total_entries": 389
-          },
-          {
-            "date": "2024-07-02",
-            "hour": 20,
-            "total_entries": 331
-          },
-          {
-            "date": "2024-07-02",
-            "hour": 21,
-            "total_entries": 85
-          },
-          {
-            "date": "2024-07-02",
-            "hour": 22,
-            "total_entries": 21
-          },
-          {
-            "date": "2024-07-02",
-            "hour": 23,
-            "total_entries": 5
-          },
-          {
-            "date": "2024-07-03",
-            "hour": 0,
-            "total_entries": 4
-          },
-          {
-            "date": "2024-07-03",
-            "hour": 1,
-            "total_entries": 3
+            "total_entries": 597
           }
         ],
         "documents": [],
@@ -406,7 +252,6 @@
         "corrections": [],
         "suggestions": [],
         "column_labels": {
-          "date": "날짜",
           "hour": "시간대",
           "total_entries": "입차 수 합계"
         },
@@ -423,7 +268,7 @@
       "question": "올림픽공원 새 소식을 알려줘",
       "response": {
         "status": "answered",
-        "answer": "올림픽공원의 최근 소식은 2026년 6월 12일에 올라온 주차장 안내예요. 2026년 6월 12일에 올림픽공원 주차장 이용 및 요금 안내가 올라왔어요. 2026년 5월 21일에는 자전거 운영 중지 안내가 있었네요. 2026년 5월 20일에는 버스킹 안내 소식이 있었어요. 본문 내용 없이 제목만 확인 가능한 자료예요.",
+        "answer": "올림픽공원의 최근 소식은 2026년 6월 12일 주차장 안내부터 확인하실 수 있어요. 2026년 6월 12일에 주차장 이용 및 요금 안내 소식이 있어요. 2026년 5월 21일에는 자전거 운영 중지 안내가 예정되어 있네요. 2026년 5월 20일에는 버스킹 안내 소식이 올라와 있어요. 본문 내용 없이 제목만 확인 가능해요.",
         "evidence_kind": "documents",
         "evidence_rows": [],
         "documents": [
@@ -512,7 +357,7 @@
       "question": "한체산 사전정보공표에는 어떤 자료가 있어?",
       "response": {
         "status": "answered",
-        "answer": "사전정보공표 자료는 50개 이상 확인되네요. 임직원 행동강령은 2024.11.28 개정본까지 있어요. 기관 및 부서별 업무계획은 2024년도 업무계획을 포함하고 있어요. 제목에 개정일이 포함되어 있어 같은 문서의 여러 개정판이 따로 있을 수 있어요.",
+        "answer": "사전정보공표 자료는 50개 이상 확인되네요. 임직원 행동강령은 2024.11.28 개정본이 있어요. 2024년도 한국체육산업개발(주) 업무계획 자료도 볼 수 있어요. 제목에 개정일이 포함되어 있어 같은 문서의 여러 개정판이 따로 있을 수 있어요.",
         "evidence_kind": "table",
         "evidence_rows": [
           {
@@ -800,7 +645,7 @@
       "question": "한체산 연혁에서 2021년에는 어떤 일이 있었어?",
       "response": {
         "status": "answered",
-        "answer": "기록을 훑어보니 2021년에는 총 8건의 일이 있었네요. 2021-01에 안정경영단이 출범하며 한 해를 시작했어요. 2021-12에는 공공부문 온실가스 감축 우수기관으로 환경부장관상을 받았어요. 그 외에도 네이버클라우드, 농협 서울지역본부 등과 업무협약을 맺었어요. 누리집 연혁 페이지를 사람이 저장한 것이라 지금과는 다를 수 있어요.",
+        "answer": "2021년에는 총 8건의 기록이 남아 있네요. 2021-01에 안정경영단이 출범했어요. 2021-12에는 공공부문 온실가스 감축 우수기관 환경부장관상을 받았어요. 누리집 연혁 페이지를 사람이 저장한 것이라 날짜가 연·월까지만 있어요.",
         "evidence_kind": "documents",
         "evidence_rows": [],
         "documents": [
@@ -890,7 +735,7 @@
       "question": "올림픽공원에서 반려견과 함께 입장할 수 있어요?",
       "response": {
         "status": "answered",
-        "answer": "올림픽공원은 반려견과 함께 산책이나 조깅을 즐길 수 있어요. 2024-07-09에 등록된 기록을 보면 목줄과 입 가리개, 배변봉투를 꼭 챙겨야 해요. 위생과 안전사고 예방을 위해 준비물을 지참한 경우에만 허용하고 있어요. 등록일이 일괄 등록된 것으로 보여 개별 질문의 최신성은 알 수 없어요.",
+        "answer": "올림픽공원은 반려견과 함께 산책이나 조깅을 즐길 수 있어요. 2024-07-09에 등록된 기록을 보면 목줄과 입 가리개, 배변봉투를 꼭 지참해야 해요. 위생과 안전사고 예방을 위해 반려견 동반 시 주의가 필요해요. 등록일이 일괄 등록된 것으로 보여 개별 질문의 최신성은 알 수 없어요.",
         "evidence_kind": "documents",
         "evidence_rows": [],
         "documents": [
@@ -964,7 +809,7 @@
       "question": "미사경정공원 2024년 월별 주차 대수를 알려줘",
       "response": {
         "status": "answered",
-        "answer": "2024년 미사경정공원 주차 대수는 4월에 101,432대로 가장 많았어요. 1년 동안 총 588,505대가 주차되었고 월평균 49,042.1대예요. 가장 적게 주차된 달은 1월로 20,947대였어요.",
+        "answer": "2024년 미사경정공원 주차 대수는 4월에 101,432대로 가장 많았어요. 1년 동안 총 588,505대가 주차되었고, 월평균 49,042.1대예요. 가장 적게 주차된 달은 1월로 20,947대였어요.",
         "evidence_kind": "table",
         "evidence_rows": [
           {
@@ -1048,7 +893,7 @@
       "question": "올림픽공원 소식 중에 2026년 6월에는 어떤 글이 올라왔어?",
       "response": {
         "status": "answered",
-        "answer": "2026년 6월에는 1건의 소식이 올라왔어요. 2026-06-12에 올림픽공원 주차장 이용 및 요금 안내 글이 있었네요. 제목과 링크만 확인 가능하며 본문 내용은 알 수 없어요.",
+        "answer": "2026년 6월에는 1건의 소식이 올라왔어요. 2026-06-12에 올림픽공원 주차장 이용 및 요금 안내 글이 있었네요. 제목과 링크만 확인 가능하며 본문 내용은 없어요.",
         "evidence_kind": "documents",
         "evidence_rows": [],
         "documents": [
