@@ -29,7 +29,9 @@ PUBLIC_ERROR: Final = "AI 서비스를 일시적으로 사용할 수 없습니�
 # 보안 장치라 없애지 않으므로 정확도는 3회 반복의 범위로 잰다.
 
 OLLAMA_TIMEOUT_S: Final = 180.0  # 내 컴퓨터는 모델 첫 로딩이 느릴 수 있다
-WORKERS_AI_TIMEOUT_S: Final = 60.0
+WORKERS_AI_TIMEOUT_S: Final = (
+    22.0  # 이보다 오래 걸리면 포기하고 AI 없는 경로로 넘어간다(화면은 30초에 포기하고, AI 호출이 55~60초 걸린 일이 있었다)
+)
 # Cloudflare Workers AI: 로컬에서 튜닝한 gemma4 26B와 같은 계열의 모델(Neurons 소모는 대시보드에서 확인).
 WORKERS_AI_MODEL: Final = "@cf/google/gemma-4-26b-a4b-it"
 _ACCOUNT_ID = re.compile(
