@@ -84,9 +84,9 @@ MSG_NO_AI: Final = (
 HINT_LIMIT: Final = 2  # 모른다고 할 때 권하는 예시 질문 수
 
 
-def unknown_text(ranking: Ranking | None) -> str:
-    """모른다는 답 + 대신 물어볼 만한 질문(코드가 고름, AI 호출 없음). 질문이 가리킨 데이터 카드의 사람이 확인한
-    예시 질문을 먼저 권하고, 가리킨 데이터가 없으면 기본 예시를 권한다. 예시는 실제로 답이 나오는 질문이다."""
+def unknown_hints(ranking: Ranking | None) -> list[str]:
+    """모른다고 할 때 대신 물어볼 만한 질문(코드가 고름, AI 호출 없음). 질문이 가리킨 데이터 카드의 사람이 확인한 예시 질문을 먼저
+    권하고, 가리킨 데이터가 없으면 기본 예시를 권한다. 실제로 답이 나오는 질문이며 화면이 눌러서 묻는 칩으로 보여 준다."""
     picks: list[str] = []
     if ranking is not None and not ranking.fallback:
         for cand in ranking.candidates[:3]:
@@ -97,8 +97,17 @@ def unknown_text(ranking: Ranking | None) -> str:
             break
         if q not in picks:
             picks.append(q)
-    shown = picks[:HINT_LIMIT]
-    return MSG_UNKNOWN + " 대신 이런 질문은 답해 드릴 수 있어요: " + ", ".join(f"'{q}'" for q in shown) + "."
+    return picks[:HINT_LIMIT]
+
+
+def unknown_text(ranking: Ranking | None) -> str:
+    """모른다는 답 문장 + 대신 물어볼 질문(글에도 넣어 둔다: 칩을 못 그리는 환경과 복사한 글에서도 보이게)."""
+    return MSG_UNKNOWN + " 대신 이런 질문은 답해 드릴 수 있어요: " + ", ".join(f"'{q}'" for q in unknown_hints(ranking)) + "."
+
+
+def unknown_card(ranking: Ranking | None, notes: list[str], text: str | None = None) -> AnswerCard:
+    """모른다 카드: 문장과 눌러서 물을 수 있는 예시 질문(suggestions)을 함께 준다."""
+    return AnswerCard("unknown", text or unknown_text(ranking), corrections=notes, suggestions=unknown_hints(ranking))
 
 
 NO_AI_BADGE: Final = "AI 없이 찾은 결과"
@@ -318,7 +327,7 @@ class Engine:
             return await self._ask_without_ai(q, today, when, ranking, notes, ctx)
         plan, evidence = await self._plan_and_run(q, today, when, ranking, ctx)
         if plan is None:  # 계획을 두 번 시도했지만 쓸 만한 계획이 없다
-            return AnswerCard("unknown", unknown_text(ranking), corrections=notes)
+            return unknown_card(ranking, notes)
         if not plan.answerable or evidence is None or evidence.kind == "none":
             rescued = await self._doc_fallback(q, when, ranking, plan, ctx)  # AI가 놓친 문서를 코드 검색어로 한 번 더 찾는다
             if rescued is not None:
@@ -326,11 +335,11 @@ class Engine:
         ctx.intent, ctx.plan_ok = plan.intent, True
         if not plan.answerable:
             await self._record(now, "no_data", plan.intent, ranking, q, [])
-            return AnswerCard("unknown", unknown_text(ranking), corrections=notes)
+            return unknown_card(ranking, notes)
         if evidence is None or evidence.kind == "none":
             await self._record(now, "no_evidence", plan.intent, ranking, q, plan.card_ids)
             latest = await self._latest_outside_window(plan, when, today, ctx)
-            return AnswerCard("unknown", latest or unknown_text(ranking), corrections=notes)
+            return unknown_card(ranking, notes, latest)
         if evidence.kind == "documents" and not self._hits_mention_question(q, evidence, ranking):
             # AI가 고른 문서가 질문의 내용 낱말을 하나도 담지 않았다(예: '안전관련 예산현황'을 물었는데 '예산서'만 찾음).
             # 이대로 설명하면 질문의 이름을 따라 말하는 답이 나올 수 있어, 코드 검색어로 찾은 문서가 있으면 그것으로 바꾼다.
@@ -349,7 +358,7 @@ class Engine:
                 except _NotAnswering:
                     pass
             await self._record(now, "no_data", plan.intent, ranking, q, plan.card_ids)
-            return AnswerCard("unknown", unknown_text(ranking), corrections=notes)
+            return unknown_card(ranking, notes)
 
     # ------------------------------------------------------------------ 계획 + 실행(재계획 1회)
 
@@ -610,6 +619,9 @@ class Engine:
                     {"periods": [f"{c.period_start}~{c.period_end}" for c in ev.cards]},
                     {"when": [str(when.start), str(when.end)] if when and when.start else []},
                     {"summary": [str(n) for n in summarize_table(ev.rows)[1]]},
+                    {
+                        "caveats": [c[:120] for c in caveats[:3]]
+                    },  # 설명 AI에게 사실로 준 주의점(사람이 데이터로 확인한 문장)의 숫자와 날짜도 말할 수 있다
                 ]
                 unsupported = find_unsupported_numbers(text, allowed)
                 ctx.hangul_number = has_hangul_number(text)
