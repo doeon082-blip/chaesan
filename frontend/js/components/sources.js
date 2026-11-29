@@ -3,13 +3,9 @@
 import { link } from "./link.js";
 import { el } from "../lib/dom.js";
 
-/** 출처 목록: 데이터 이름(번호)·자료 기간·링크. */
-export function sourceList(sources) {
+/** 출처: 답 글 끝에 한 줄로 붙이는 표기(데이터 이름 링크 + 자료 기간). 문장 속에서 출처를 말하는 대신 여기에만 둔다. */
+export function sourceLine(sources) {
   if (sources.length === 0) return null;
-  return el(
-    "div",
-    {},
-    el("p", { class: "section-title", text: "출처" }),
-    el("ul", { class: "list" }, sources.map((s) => el("li", {}, link(s.href, s.label), s.period ? el("span", { class: "meta", text: `자료 기간 ${s.period}` }) : null))),
-  );
+  const items = sources.map((s) => el("span", { class: "source-item" }, link(s.href, s.label), s.period ? el("span", { class: "meta", text: ` (${s.period})` }) : null));
+  return el("p", { class: "source-line" }, el("span", { class: "source-label", text: "출처 " }), ...items.flatMap((x, i) => (i === 0 ? [x] : [el("span", { class: "meta", text: ", " }), x])));
 }
