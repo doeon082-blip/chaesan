@@ -4,9 +4,29 @@
 const NO_COMMA_COLUMN = /(^|_)(id|no|code|year|month|day|hour|date|zip)(_|$)|번호|코드|연도|년도|시각|일자/i;
 const COMMA_FROM = 10000;
 
+/** 0~23시를 사람이 읽는 12시간 표기로(0시 오전 12시, 12시 오후 12시). 범위 밖이면 null. */
+export function hourLabel(hour) {
+  if (!Number.isInteger(hour) || hour < 0 || hour > 23) return null;
+  if (hour === 0) return "오전 12시";
+  if (hour === 12) return "오후 12시";
+  return hour < 12 ? `오전 ${hour}시` : `오후 ${hour - 12}시`;
+}
+
+const HOUR_COLUMN = /(^|_)hour(_|$)/i;
+
+/** 값 열의 한글 이름에서 단위(대, 명, 건)를 짐작한다. 모르면 빈 글자. 값은 바꾸지 않고 뒤에 붙여 읽기 쉽게만 한다. */
+export function unitOf(label) {
+  const text = String(label ?? "");
+  if (/(대수|입차|출차|차량|주차)/.test(text)) return "대";
+  if (/(이용자|인원|회원|방문|참가)/.test(text)) return "명";
+  if (/(건수|건$)/.test(text)) return "건";
+  return "";
+}
+
 /** 표의 한 칸을 글자로. null은 '-', 큰 정수는 쉼표, 나머지는 서버 값 그대로. */
 export function formatCell(column, value) {
   if (value === null || value === undefined) return "-";
+  if (HOUR_COLUMN.test(String(column)) && hourLabel(value) !== null) return hourLabel(value);
   if (typeof value === "number") {
     if (Number.isInteger(value) && Math.abs(value) >= COMMA_FROM && !NO_COMMA_COLUMN.test(String(column))) {
       return value.toLocaleString("en-US");

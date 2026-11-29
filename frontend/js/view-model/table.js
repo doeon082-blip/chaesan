@@ -2,7 +2,7 @@
 
 import { CHART_MAX_ROWS, CHART_MIN_ROWS, MAX_COLUMNS, VISIBLE_ROWS } from "./constants.js";
 import { isObject } from "./guards.js";
-import { formatCell, isNumeric } from "../lib/format.js";
+import { formatCell, isNumeric, unitOf } from "../lib/format.js";
 
 /**
  * 막대 그래프를 그릴 수 있으면 { labelColumn, valueColumn, bars }, 아니면 null.
@@ -24,7 +24,7 @@ export function chartOf(columns, raw, cells, names = columns) {
     valueColumn: names[valueIndex],
     bars: raw.map((row, i) => ({
       label: labelIndexes.map((j) => cells[i][j].text).join(", "),
-      text: cells[i][valueIndex].text,
+      text: `${cells[i][valueIndex].text}${unitOf(names[valueIndex])}`, // 대, 명, 건 같은 단위를 뒤에 붙인다
       share: Math.round((row[valueIndex] / max) * 10000) / 10000,
       top: row[valueIndex] === max,
     })),
