@@ -28,7 +28,8 @@ export function toViewModel(data) {
     numberNotice: unsupported ? NUMBER_NOTICE : null,
     badges: (Array.isArray(data.badges) ? data.badges : [])
       .filter((b) => typeof b === "string" && b.length > 0)
-      .map((b) => ({ text: b, alert: ALERT_BADGE.test(b) })),
+      .map((b) => ({ text: b.replace(/^주의\s*[·:]\s*/, ""), alert: ALERT_BADGE.test(b) })), // '주의' 글자는 배지 줄 앞에 한 번만 보인다
+    hints: status === "unknown" && Array.isArray(data.suggestions) ? data.suggestions.filter((q) => typeof q === "string" && q.trim().length > 0).map((q) => q.trim().slice(0, 80)).slice(0, 3) : [],
     corrections: (Array.isArray(data.corrections) ? data.corrections : []).filter((c) => typeof c === "string"),
     table: tableOf(data.evidence_rows, isObject(data.column_labels) ? data.column_labels : {}),
     documents: documentsOf(data.documents),
