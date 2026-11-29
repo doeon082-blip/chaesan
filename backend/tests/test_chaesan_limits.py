@@ -170,3 +170,11 @@ def test_validation_errors_do_not_leak_internal_field_details() -> None:
     assert r.json() == {
         "detail": "질문은 1자 이상 200자 이하로 써 주세요."
     }  # pydantic 오류 목록(loc·type·input)을 돌려주지 않는다
+
+
+def test_static_files_revalidate_while_api_answers_are_never_stored() -> None:
+    with make(DailyBudget()) as c:
+        api = c.get("/api/health")
+        page = c.get("/")
+    assert api.headers["cache-control"] == "no-store"
+    assert page.headers["cache-control"] == "no-cache"  # ETag로 변경 여부만 확인한다
