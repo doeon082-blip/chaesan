@@ -139,6 +139,32 @@ MIN_SUMMARY_ROWS: Final = 3
 _COUNT_NAMES: Final = {"n", "cnt", "count", "rows", "total"}
 
 
+def hour_label(hour: int) -> str:
+    """0~23시를 사람이 말하는 12시간 표기로. 0시는 '오전 12시(자정)', 12시는 '오후 12시(정오)'. 범위 밖이면 '{hour}시'."""
+    if not 0 <= hour <= 23:
+        return f"{hour}시"
+    if hour == 0:
+        return "오전 12시(자정)"
+    if hour == 12:
+        return "오후 12시(정오)"
+    if hour <= 5:
+        return f"새벽 {hour}시"
+    if hour <= 11:
+        return f"오전 {hour}시"
+    if hour <= 17:
+        return f"오후 {hour - 12}시"
+    return f"저녁 {hour - 12}시" if hour <= 20 else f"밤 {hour - 12}시"
+
+
+def is_hour_column(name: str) -> bool:
+    return name.lower() == "hour"
+
+
+def hour_numbers() -> list[Decimal]:
+    """12시간 표기에 나오는 숫자(1~12). hour 열이 있는 결과에서 설명이 '오후 1시'라고 말해도 숫자 대조에 걸리지 않게 허용한다."""
+    return [Decimal(n) for n in range(1, 13)]
+
+
 def _num(value: Any) -> Decimal | None:
     if isinstance(value, bool) or not isinstance(value, int | float | Decimal):
         return None
@@ -156,9 +182,10 @@ def _fmt(d: Decimal) -> str:
     return f"{d.quantize(Decimal('0.1'), rounding=ROUND_HALF_UP):,}"
 
 
-def summarize_table(rows: Sequence[dict[str, Any]]) -> tuple[list[str], list[Decimal]]:
+def summarize_table(rows: Sequence[dict[str, Any]], *, capped: bool = False) -> tuple[list[str], list[Decimal]]:
     """숫자 열이 있는 조회 결과(3행 이상)를 코드가 요약한다. 돌려주는 값: (LLM에게 줄 줄 목록, 요약에 나온 숫자 목록).
-    숫자 목록은 숫자 대조의 허용 값에 더한다. 요약할 수 없으면 ([], [])."""
+    숫자 목록은 숫자 대조의 허용 값에 더한다. 요약할 수 없으면 ([], []).
+    capped=True면 조회가 행 수 상한에 닿아 일부만 가져온 것이다: 합계와 평균은 전체가 아니므로 주지 않고 최대, 최소만 준다."""
     if len(rows) < MIN_SUMMARY_ROWS or not rows or not all(isinstance(r, dict) for r in rows):
         return [], []
     columns = list(rows[0])
@@ -169,7 +196,19 @@ def summarize_table(rows: Sequence[dict[str, Any]]) -> tuple[list[str], list[Dec
         return [], []
     value_col = numeric[-1]
     label_cols = [c for c in columns if c != value_col][:2]
-    pairs = [(" ".join(f"{c}={r.get(c)}" for c in label_cols), _num(r[value_col])) for r in rows]
+
+    def label_of(r: dict[str, Any]) -> str:
+        parts = []
+        for c in label_cols:
+            v = r.get(c)
+            parts.append(
+                f"{c}={v}({hour_label(v)})"
+                if is_hour_column(c) and isinstance(v, int) and not isinstance(v, bool)
+                else f"{c}={v}"
+            )
+        return " ".join(parts)
+
+    pairs = [(label_of(r), _num(r[value_col])) for r in rows]
     values = [v for _, v in pairs if v is not None]
     if len(values) != len(rows):
         return [], []
@@ -178,13 +217,25 @@ def summarize_table(rows: Sequence[dict[str, Any]]) -> tuple[list[str], list[Dec
     top = max(pairs, key=lambda p: p[1] or Decimal(0))
     low = min(pairs, key=lambda p: p[1] or Decimal(0))
     ranked = sorted(pairs, key=lambda p: -(p[1] or Decimal(0)))[:3]
-    lines = [
-        f"[코드가 계산한 요약] 값 열 {value_col}: 행 {len(rows)}개, 합계 {_fmt(total)}, 평균 {_fmt(average)}, "
-        f"가장 큰 값 {_fmt(top[1] or Decimal(0))}({top[0]}), 가장 작은 값 {_fmt(low[1] or Decimal(0))}({low[0]})",
-        "큰 순서 3개: " + ", ".join(f"{lab} {_fmt(v or Decimal(0))}" for lab, v in ranked),
-    ]
-    nums = [total, average, top[1] or Decimal(0), low[1] or Decimal(0), *[v or Decimal(0) for _, v in ranked], Decimal(len(rows))]
-    for n in list(nums):  # 쉼표·소수 첫째 자리로 보여 준 값과 원래 값을 모두 허용한다(표시 반올림 때문에 대조가 실패하지 않게)
+    has_hour = any(is_hour_column(c) for c in label_cols)
+    top_v, low_v = top[1] or Decimal(0), low[1] or Decimal(0)
+    if capped:
+        cap_note = f"조회가 행 수 상한({len(rows)}행)에 닿아 일부만 가져온 것이라 합계와 평균은 계산하지 않는다"
+        cap_note += "(전체 합계라고 말하지 않는다). "
+        lines = [
+            f"[코드가 계산한 요약] 값 열 {value_col}: {cap_note}"
+            f"가져온 행 중 가장 큰 값 {_fmt(top_v)}({top[0]}), 가장 작은 값 {_fmt(low_v)}({low[0]})"
+        ]
+        nums = [top_v, low_v, Decimal(len(rows))]
+    else:
+        lines = [
+            f"[코드가 계산한 요약] 값 열 {value_col}: 행 {len(rows)}개, 합계 {_fmt(total)}, 평균 {_fmt(average)}, "
+            f"가장 큰 값 {_fmt(top_v)}({top[0]}), 가장 작은 값 {_fmt(low_v)}({low[0]})",
+            "큰 순서 3개: " + ", ".join(f"{lab} {_fmt(v or Decimal(0))}" for lab, v in ranked),
+        ]
+        nums = [total, average, top_v, low_v, *[v or Decimal(0) for _, v in ranked], Decimal(len(rows))]
+    nums = [*(hour_numbers() if has_hour else []), *nums]
+    for n in list(nums):  # 쉼표와 소수 첫째 자리로 보여 준 값도 허용한다(표시 반올림 때문에 대조가 실패하지 않게)
         nums.append(Decimal(_fmt(n).replace(",", "")))
     return lines, nums
 
@@ -234,6 +285,7 @@ def build_explain_prompt(
         "답의 짜임: 첫 문장은 질문에 대한 결론 한 줄(숫자는 한두 개만), 이어서 [코드가 계산한 요약]이 있으면 그 값으로 "
         "눈에 띄는 점"
         "(가장 큰 값과 작은 값, 합계, 평균, 큰 순서)을 쉬운 말로 풀이하고, 마지막에 주의점이 있으면 한 문장으로 덧붙인다. "
+        "시각(hour) 열은 근거에 괄호로 적힌 12시간 표기('오후 1시')로 말하고, 대수·인원·건수에는 단위(대, 명, 건)를 붙인다. "
         f"표의 값을 하나하나 나열하지 말고, 자세한 값은 '{detail_where}'라고 안내한다. "
         "[근거]가 문서 목록이면 질문과 가장 관련 깊은 2~3건의 제목과 날짜를 짚어 알려 주고, "
         "[요약]의 총 건수와 기간을 함께 말한다. "
