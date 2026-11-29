@@ -240,3 +240,17 @@ test("시각은 12시간 표기, 값 열의 한글 이름에서 단위를 짐작
   const vm = toViewModel({ status: "answered", answer: "a", evidence_rows: rows, column_labels: { hour: "시간대", total_entries: "입차 수 합계" } });
   assert.deepEqual(vm.table.chart.bars.map((b) => [b.label, b.text]), [["오전 12시", "316대"], ["오전 8시", "20,762대"], ["오후 1시", "15,988대"]]);
 });
+
+test("parts: 나뉜 답은 결론, 풀이, 주의로 받고 복사 글에서도 줄이 나뉜다", async () => {
+  const { partsOf, toViewModel, copyTextOf } = await import("../js/view-model.js");
+  assert.equal(partsOf({ headline: "", points: ["a"], note: "" }), null);
+  assert.equal(partsOf({ headline: "결론", points: [], note: "" }), null); // 나눌 것이 없으면 한 덩어리 답
+  assert.equal(partsOf("x"), null);
+  const parts = partsOf({ headline: "결론", points: ["하나", 3, "둘", "셋", "넷", "다섯"], note: "주의" });
+  assert.deepEqual(parts.points, ["하나", "둘", "셋", "넷"]); // 문자열만, 최대 4개
+  const vm = toViewModel({ status: "answered", answer: "결론 하나 주의", parts: { headline: "결론", points: ["하나"], note: "주의" } });
+  assert.equal(vm.parts.headline, "결론");
+  assert.equal(copyTextOf(vm), "결론\n- 하나\n주의");
+  const hidden = toViewModel({ status: "answered", answer: "x", unsupported_numbers: ["9"], parts: { headline: "결론", points: ["a"], note: "" } });
+  assert.equal(hidden.parts, null); // 숫자 미확인이면 나뉜 답도 숨긴다
+});
