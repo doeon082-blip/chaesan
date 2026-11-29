@@ -900,3 +900,42 @@ def test_chat_cards_are_never_cached() -> None:
     from app.chaesan.local.answer_cache import is_cacheable
 
     assert not is_cacheable(AnswerCard("chat", "안녕하세요"))
+
+
+# --------------------------------------------------------------------------- 나뉜 답(결론, 풀이, 주의)
+
+
+def test_answer_is_split_into_headline_points_and_note(env: SimpleNamespace) -> None:
+    month, users = _top_tennis(env)
+    parts = {
+        "headline": f"기록을 분석해 보니 {month}에 {users:,}명으로 가장 많았어요.",
+        "points": ["아래 표에서 달마다 비교해 볼 수 있어요.", "<b>굵게</b> http://evil.example 링크는 지워져요."],
+        "note": "지난 자료라 지금과 다를 수 있어요.",
+        "answers_question": True,
+    }
+    card = run(make(env, ScriptedLLM(plan(card_ids=["15133891"], sql=TENNIS_SQL), parts)).ask(TENNIS_Q))
+    assert card.status == "answered" and card.meta["ai_written"] is True
+    assert card.parts["headline"].startswith("기록을 분석해 보니")
+    assert len(card.parts["points"]) == 2 and "evil" not in " ".join(card.parts["points"]) and "<" not in card.parts["points"][1]
+    assert card.parts["note"] == "지난 자료라 지금과 다를 수 있어요."
+    assert card.answer.startswith(card.parts["headline"]) and card.parts["note"] in card.answer  # 합친 글도 남는다(복사, 옛 화면)
+
+
+def test_numbers_in_points_and_note_are_checked_too(env: SimpleNamespace) -> None:
+    month, users = _top_tennis(env)
+    parts = {
+        "headline": f"{month}에 {users:,}명이에요.",
+        "points": ["그중 7,777,777명은 외국인이에요."],
+        "note": "",
+        "answers_question": True,
+    }
+    card = run(make(env, ScriptedLLM(plan(card_ids=["15133891"], sql=TENNIS_SQL), parts)).ask(TENNIS_Q))
+    assert card.meta["ai_written"] is False and card.parts == {}  # 풀이 속 지어낸 숫자도 막아 숫자 없는 대체 답으로
+    assert "7,777,777" not in card.answer
+
+
+def test_headline_only_answer_has_no_parts(env: SimpleNamespace) -> None:
+    month, users = _top_tennis(env)
+    llm = ScriptedLLM(plan(card_ids=["15133891"], sql=TENNIS_SQL), {"answer": f"{month}에 {users:,}명으로 가장 많았어요."})
+    card = run(make(env, llm).ask(TENNIS_Q))
+    assert card.parts == {}  # 옛 모양 답은 나눌 것이 없다
