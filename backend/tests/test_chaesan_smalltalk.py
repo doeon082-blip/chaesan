@@ -143,3 +143,12 @@ def test_non_korean_questions_are_foreign(text: str) -> None:
 )
 def test_korean_mixed_digits_emoji_and_tiny_inputs_are_not_foreign(text: str) -> None:
     assert not smalltalk.is_foreign(text)
+
+
+def test_jamo_only_input_stays_korean_even_after_nfkc_normalization() -> None:
+    """엔진은 입력을 NFKC로 정규화한 뒤 판정한다. 호환 자모(ㅋㅋ, ㅇㅍㄱㅇ)가 정규화로 U+1100대 자모가 되어도 한국어로 센다."""
+    import unicodedata
+
+    for text in ("ㅋㅋㅋㅋㅋㅋ", "ㅇㅍㄱㅇ ㅈㅊ ㅇㄱ", "ㅎㅇ 주차장"):
+        assert not smalltalk.is_foreign(unicodedata.normalize("NFKC", text)), text
+    assert smalltalk.is_foreign(unicodedata.normalize("NFKC", "What is Olympic Park?"))
