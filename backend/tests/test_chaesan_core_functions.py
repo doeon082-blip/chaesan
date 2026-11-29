@@ -529,14 +529,15 @@ def test_column_labels_use_card_names_and_readable_aliases() -> None:
     assert got == {"hour": "시간대", "total_entries": "입차 수 합계", "sum_cars": "주차대수 합계", "n": "건수"}
 
 
-def test_explain_prompt_points_to_the_right_place_for_details() -> None:
-    """문서 목록에는 그래프가 없으므로 '아래 목록과 원문 링크'를, 표에는 '아래 그래프와 표'를 가리킨다."""
+def test_explain_prompt_keeps_sources_and_filler_out_of_the_sentences() -> None:
+    """출처는 화면이 글 끝에 따로 붙인다: 문장에는 '자료에 따르면' 같은 말과 안내 문장으로 글을 늘리지 않게 한다."""
     from app.chaesan.core.answer import build_explain_prompt
 
-    docs = build_explain_prompt("q", ["- [2020-01-01] 제목"], [], evidence_kind="documents")[2]
-    table = build_explain_prompt("q", ["1) a=1"], [], evidence_kind="table")[2]
-    assert "아래 목록과 원문 링크에서 볼 수 있어요" in docs and "그래프" not in docs.split("자세한 값은", 1)[1][:40]
-    assert "아래 그래프와 표에서 볼 수 있어요" in table
+    for kind in ("documents", "table"):
+        text = build_explain_prompt("q", ["1) a=1"], [], evidence_kind=kind)[2]
+        assert "자료에 따르면" in text and "늘리지 않는다" in text  # 금지 지시로 들어 있다
+        assert "아래 표에서 볼 수 있어요' 같은 안내 문장은 쓰지 않는다" in text
+        assert "출처는 화면이 글 끝에 따로 붙인다" in text
 
 
 def test_evidence_lines_give_the_total_row_count_and_warn_when_capped() -> None:
@@ -598,3 +599,23 @@ def test_capped_results_never_get_a_total_or_average() -> None:
         and "평균" not in text.replace("합계와 평균은 계산하지 않는다", "")
     )
     assert all(n not in (1275,) for n in nums)
+
+
+def test_add_thousands_formats_big_numbers_but_not_dates_or_years() -> None:
+    from app.chaesan.core.answer import add_thousands
+
+    assert add_thousands("주차 대수는 122511대, 이용자는 7970명이에요.") == "주차 대수는 122,511대, 이용자는 7,970명이에요."
+    assert add_thousands("2023년 10월 2023-10-30 14:30 2024~2025") == "2023년 10월 2023-10-30 14:30 2024~2025"
+    assert add_thousands("이미 156,735명이고 평균 104,936.2명") == "이미 156,735명이고 평균 104,936.2명"
+    assert add_thousands("총 1234567명") == "총 1,234,567명"
+    assert add_thousands("2024건이에요") == "2,024건이에요"  # 단위가 붙은 4자리는 수량으로 본다
+
+
+def test_summary_allows_the_whole_number_rounding_of_an_average() -> None:
+    from decimal import Decimal
+
+    from app.chaesan.core.answer import summarize_table
+
+    rows = [{"m": "01", "n": 104936}, {"m": "02", "n": 104937}, {"m": "03", "n": 104937}]  # 평균 104,936.67
+    _, nums = summarize_table(rows)
+    assert Decimal("104937") in nums and Decimal("104936.7") in nums
