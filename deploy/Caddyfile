@@ -1,0 +1,21 @@
+# Caddy(리버스 프록시) 설정: 바깥의 HTTPS 요청을 받아 같은 서버의 채산(127.0.0.1:8100)으로 넘긴다. /etc/caddy/Caddyfile로 설치된다.
+# DOMAIN은 Caddy 실행 환경에서 읽는다(deploy/server-setup.sh가 /etc/default/caddy-env에 적는다). 도메인이 없으면 아래 ':80' 블록을 쓴다.
+{$DOMAIN:localhost} {
+    encode zstd gzip
+    reverse_proxy 127.0.0.1:8100 {
+        # 요청 제한과 사용자 구분은 이 헤더의 IP를 믿는다. 바깥에서 온 값은 위조할 수 있으므로 프록시가 실제 접속자 IP로 덮어쓴다(꼭 필요)
+        header_up Cf-Connecting-Ip {remote_host}
+        header_up -X-Forwarded-For
+        header_up -Forwarded
+    }
+}
+
+# 도메인이 없을 때(IP로 접속, HTTP): 위 블록을 지우고 아래 주석을 풀어 쓴다.
+# :80 {
+#     encode zstd gzip
+#     reverse_proxy 127.0.0.1:8100 {
+#         header_up Cf-Connecting-Ip {remote_host}
+#         header_up -X-Forwarded-For
+#         header_up -Forwarded
+#     }
+# }
