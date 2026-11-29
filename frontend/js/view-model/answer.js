@@ -8,6 +8,14 @@ import { sourcesOf } from "./sources.js";
 import { tableOf } from "./table.js";
 import { laneKeyOf } from "../lib/lane.js";
 
+/** 서버가 나눠 준 답(결론·풀이·주의). 모양이 틀리거나 결론 외에 나눌 것이 없으면 null(옛 한 덩어리 답으로 보인다). */
+export function partsOf(raw) {
+  if (!isObject(raw) || typeof raw.headline !== "string" || raw.headline.length === 0) return null;
+  const points = (Array.isArray(raw.points) ? raw.points : []).filter((x) => typeof x === "string" && x.length > 0).slice(0, 4);
+  const note = typeof raw.note === "string" ? raw.note : "";
+  return points.length > 0 || note.length > 0 ? { headline: raw.headline, points, note } : null;
+}
+
 /** 서버 응답 → 화면 값. 모양이 틀리면 일반 오류 카드. */
 export function toViewModel(data) {
   if (!isObject(data) || typeof data.answer !== "string") return failureViewModel("server");
@@ -25,6 +33,7 @@ export function toViewModel(data) {
     lane: isObject(data.meta) ? laneKeyOf(data.meta.intent) : null, // 서버가 계획 단계에서 정한 질문 갈래
     // 서버가 이미 숫자를 뺐더라도, 확인 못 한 숫자가 있다고 표시되면 화면에서도 한 줄 답을 보이지 않는다.
     answer: unsupported ? null : data.answer,
+    parts: unsupported ? null : partsOf(data.parts),
     numberNotice: unsupported ? NUMBER_NOTICE : null,
     badges: (Array.isArray(data.badges) ? data.badges : [])
       .filter((b) => typeof b === "string" && b.length > 0)
@@ -43,3 +52,6 @@ export const isLongAnswer = (vm) => vm.answer !== null && vm.table !== null && v
 
 /** 처음 보여 줄 근거 보기: 그래프를 그릴 수 있으면 그래프, 아니면 표. */
 export const defaultView = (vm) => (vm.table?.chart ? "chart" : "table");
+
+/** 복사할 글: 나뉜 답은 줄을 나눠 붙여 넣어도 구분이 남게 한다. */
+export const copyTextOf = (vm) => (vm.parts ? [vm.parts.headline, ...vm.parts.points.map((x) => `- ${x}`), vm.parts.note].filter(Boolean).join("\n") : vm.answer);
