@@ -5,6 +5,7 @@ import { askServer } from "./api.js";
 import { canCopyToClipboard, copyAnswer } from "./clipboard.js";
 import { createComposer } from "./composer.js";
 import { loadExamples } from "./examples.js";
+import { showCi } from "./ci.js";
 import { applyHero, setHeroTheme } from "./hero.js";
 import { startRotatingHint } from "./placeholder.js";
 import { initSettings } from "./settings-ui.js";
@@ -28,6 +29,7 @@ const isBusy = () => store.get().phase === "loading";
 let examples = [];
 const hint = startRotatingHint($("q"));
 applyHero(document);
+showCi(document);
 initSettings(
   {
     root: document.documentElement,
