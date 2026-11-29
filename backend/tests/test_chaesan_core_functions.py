@@ -550,3 +550,13 @@ def test_evidence_lines_give_the_total_row_count_and_warn_when_capped() -> None:
     many = _Evidence(rows=[{"a": i} for i in range(SQL_ROW_LIMIT)])
     text = "\\n".join(Engine._evidence_lines(many, {}))
     assert f"총 {SQL_ROW_LIMIT}개이고 위에는 앞의 20개만" in text and f"'{SQL_ROW_LIMIT}개 이상'" in text
+
+
+def test_numbers_and_dates_in_given_caveats_are_allowed_but_invented_ones_are_not() -> None:
+    """설명 AI가 주의점(사람이 확인한 문장)의 날짜를 말해도 숫자 대조에 걸리지 않는다. 주의점에도 없는 숫자는 여전히 걸러진다."""
+    from app.chaesan.core.answer import find_unsupported_numbers
+
+    caveat = "누리집 연혁 페이지를 2026-11-28에 사람이 저장한 것이다."
+    allowed = [{"n": 8}, {"caveats": [caveat]}]
+    assert find_unsupported_numbers("총 8건이에요. 2026-11-28에 저장한 자료예요.", allowed) == []
+    assert find_unsupported_numbers("총 8건이에요. 2026-11-29에 저장한 자료예요.", allowed) == ["29"]

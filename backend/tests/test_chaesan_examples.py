@@ -14,7 +14,7 @@ from urllib.parse import urlparse
 
 import pytest
 
-from app.chaesan.core.answer import find_unsupported_numbers
+from app.chaesan.core.answer import find_unsupported_numbers, summarize_table
 from app.chaesan.ingest.load import BACKEND_DIR, DB_PATH
 
 EXAMPLES = BACKEND_DIR.parent / "frontend" / "data" / "examples.json"
@@ -51,6 +51,8 @@ def test_every_response_is_the_engine_shape_without_internal_details() -> None:
         "sources",
         "badges",
         "corrections",
+        "suggestions",
+        "column_labels",
         "unsupported_numbers",
         "notice",
         "meta",
@@ -58,7 +60,7 @@ def test_every_response_is_the_engine_shape_without_internal_details() -> None:
     for e in ITEMS:
         r = e["response"]
         assert set(r) == allowed, e["question"]
-        assert set(r["meta"]) == {"intent"}  # 토큰 수·걸린 시간·계획 내용은 싣지 않는다
+        assert set(r["meta"]) == {"intent", "ai_written"}  # 토큰 수·걸린 시간·계획 내용은 싣지 않는다
         assert r["unsupported_numbers"] == []
         assert len(r["evidence_rows"]) <= 50
         assert len(r["answer"]) < 600
@@ -101,6 +103,8 @@ def test_numeric_answers_only_use_numbers_found_in_the_evidence() -> None:
                 *r["evidence_rows"],
                 *({"period": s.get("period", "")} for s in r["sources"]),
                 {"question": e["question"]},
+                {"n": len(r["evidence_rows"])},  # 조회된 행 수(엔진도 같다)
+                {"summary": [str(n) for n in summarize_table(r["evidence_rows"])[1]]},  # 코드가 계산한 합계, 평균 등(엔진도 같다)
             ]  # 질문에 쓴 연도 등도 허용(엔진도 같다)
             assert find_unsupported_numbers(r["answer"], rows) == [], e["question"]
             checked += 1

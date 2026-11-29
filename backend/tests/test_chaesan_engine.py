@@ -831,3 +831,15 @@ def test_unknown_answer_offers_example_questions_chosen_by_code(env: SimpleNames
     assert card.meta["llm_calls"] == 2  # 계획 + 재확인, 예시는 AI가 만들지 않는다
     plain = unknown_text(None)  # 후보가 없으면 기본 예시(화면 예시 파일과 같은 질문)
     assert smalltalk.EXAMPLES[0][1] in plain and smalltalk.EXAMPLES[1][1] in plain
+
+
+def test_unknown_card_carries_clickable_hint_questions(env: SimpleNamespace) -> None:
+    """모른다 카드는 예시 질문을 글과 suggestions(눌러서 묻는 칩용)에 함께 준다. 예시는 카드 예시나 기본 예시다."""
+    from app.chaesan.core.engine import HINT_LIMIT, unknown_card, unknown_hints
+
+    no = plan(intent="unknown", answerable=False)
+    card = run(make(env, ScriptedLLM(no, no)).ask("테니스장 코트는 모두 몇 개야?"))
+    assert card.status == "unknown" and len(card.suggestions) == HINT_LIMIT
+    assert all(q in card.answer for q in card.suggestions)
+    assert unknown_hints(None) == [q for _, q in smalltalk.EXAMPLES][:HINT_LIMIT]
+    assert unknown_card(None, ["보정"], "직접 만든 문장").answer == "직접 만든 문장"
