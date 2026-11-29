@@ -729,7 +729,7 @@ def test_empty_window_without_period_keeps_the_plain_message(env: SimpleNamespac
     llm = ScriptedLLM(plan(intent="news", card_ids=["15090715"], search_terms=["존재하지않는낱말xyz"]))
     card = run(make(env, llm).ask("핫뉴스 존재하지않는낱말xyz"))
     assert card.status == "unknown"
-    assert card.answer == MSG_UNKNOWN  # 기간이 없으면 기간 안내를 지어내지 않는다
+    assert card.answer.startswith(MSG_UNKNOWN)  # 기간이 없으면 기간 안내를 지어내지 않는다(대신 권하는 예시 질문만 덧붙는다)
 
 
 def test_explanation_prompt_does_not_leak_example_phrases_or_skip_entity_check(env: SimpleNamespace) -> None:
@@ -818,3 +818,16 @@ def test_foreign_language_question_gets_a_notice_without_calling_the_llm(env: Si
     assert card.status == "info" and "Please ask in Korean" in card.answer and llm.calls == []
     assert eng.cache_text("What is Olympic Park?") is None  # 캐시하지 않는다
     assert run(eng.ask("hello")).answer == smalltalk.GREETING  # 영어 인사는 그대로 인사 카드(안내보다 먼저)
+
+
+def test_unknown_answer_offers_example_questions_chosen_by_code(env: SimpleNamespace) -> None:
+    """모른다는 답에 대신 물어볼 질문 2개를 코드가 붙인다(가리킨 데이터의 예시 먼저, 없으면 기본 예시). AI 호출은 늘지 않는다."""
+    from app.chaesan.core.engine import HINT_LIMIT, unknown_text
+
+    no = plan(intent="unknown", answerable=False)
+    card = run(make(env, ScriptedLLM(no, no)).ask("테니스장 코트는 모두 몇 개야?"))
+    assert card.status == "unknown" and card.answer.startswith(MSG_UNKNOWN)
+    assert card.answer.count("'") == HINT_LIMIT * 2 and "답해 드릴 수 있어요" in card.answer
+    assert card.meta["llm_calls"] == 2  # 계획 + 재확인, 예시는 AI가 만들지 않는다
+    plain = unknown_text(None)  # 후보가 없으면 기본 예시(화면 예시 파일과 같은 질문)
+    assert smalltalk.EXAMPLES[0][1] in plain and smalltalk.EXAMPLES[1][1] in plain
