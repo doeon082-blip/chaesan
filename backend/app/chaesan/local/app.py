@@ -28,6 +28,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, ValidationError
+from starlette.middleware.gzip import GZipMiddleware
 from starlette.requests import ClientDisconnect
 from starlette.types import Scope
 
@@ -233,7 +234,8 @@ def create_app(
         response.headers["Referrer-Policy"] = "no-referrer"
         is_api = request.url.path.startswith("/api/")
         response.headers["Content-Security-Policy"] = API_CSP if is_api else PAGE_CSP
-        response.headers["Cache-Control"] = "no-store"
+        # 답(API)은 저장하지 않는다. 화면 파일은 ETag로 변경 여부만 확인한다(변경 없으면 304: 모듈 40여 개를 다시 받지 않게).
+        response.headers["Cache-Control"] = "no-store" if is_api else "no-cache"
         # 브라우저 기능을 모두 끄고(카메라·마이크·위치 등), 다른 출처가 이 페이지와 창·자원을 공유하지 못하게 한다.
         response.headers["Permissions-Policy"] = (
             "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()"
@@ -245,6 +247,7 @@ def create_app(
         return response
 
     app.add_middleware(ChaesanRateLimit, enabled=enabled)
+    app.add_middleware(GZipMiddleware, minimum_size=600)  # 글자 파일을 줄여 보낸다(비밀값이 없는 공개 내용)
 
     if usage is not None:
         sink = usage
