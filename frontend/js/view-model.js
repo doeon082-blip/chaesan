@@ -4,7 +4,7 @@
 // ② 링크는 허용 목록을 통과한 것만 링크로 만들고, ③ 막대 그래프의 길이(값/최댓값)만 '표시용'으로 계산한다.
 
 export { CHART_MAX_ROWS, CHART_MIN_ROWS, LONG_ANSWER, MAX_QUESTION, NUMBER_NOTICE, VISIBLE_ROWS } from "./view-model/constants.js";
-export { defaultView, isLongAnswer, toViewModel } from "./view-model/answer.js";
+export { copyTextOf, defaultView, isLongAnswer, partsOf, toViewModel } from "./view-model/answer.js";
 export { tidyTitle } from "./view-model/documents.js";
 export { failureViewModel } from "./view-model/failure.js";
 export { followUps } from "./view-model/follow-ups.js";
