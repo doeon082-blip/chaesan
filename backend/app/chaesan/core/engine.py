@@ -32,6 +32,8 @@ from app.chaesan.core.answer import (
     hour_label,
     hour_numbers,
     is_hour_column,
+    join_parts,
+    parse_answer_parts,
     summarize_table,
 )
 from app.chaesan.core.catalog import Card, Catalog
@@ -136,6 +138,7 @@ class AnswerCard:
     suggestions: list[str] = field(default_factory=list)
     unsupported_numbers: list[str] = field(default_factory=list)
     notice: str = NOTICE
+    parts: dict[str, Any] = field(default_factory=dict)  # 긴 답을 보기 좋게 나눈 것: headline(결론), points(풀이), note(주의)
     column_labels: dict[str, str] = field(default_factory=dict)  # 근거 표와 그래프의 열 이름을 한글로 보이기 위한 값
     meta: dict[str, Any] = field(default_factory=dict)
 
@@ -640,6 +643,7 @@ class Engine:
         count = len(ev.rows) if ev.rows else len(ev.hits)
         unsupported: list[str] = []
         answer = fallback_answer("table" if ev.rows else "documents", count)
+        parts: dict[str, Any] = {}
         try:
             data = await self._llm_json(
                 ctx,
@@ -657,8 +661,9 @@ class Engine:
             )
             if data.get("answers_question") is False:
                 raise _NotAnswering
-            text = guard.sanitize_output_text(data.get("answer"), MAX_ANSWER_CHARS)
-            if text:
+            made = parse_answer_parts(data, guard.sanitize_output_text, MAX_ANSWER_CHARS)
+            text = join_parts(made) if made else ""
+            if made and text:
                 allowed: list[dict[str, Any]] = [
                     *ev.rows,
                     *({"title": h.title, "date": h.doc_date, "body": h.body} for h in ev.hits),
@@ -681,6 +686,7 @@ class Engine:
                 ctx.hangul_number = has_hangul_number(text)
                 if not unsupported and not ctx.hangul_number:
                     answer = text  # 숫자 대조를 통과한 설명만 쓴다. 아니면 숫자 없는 대체 답 + 근거 표
+                    parts = made if made["points"] or made["note"] else {}  # 결론 하나뿐이면 나눌 것이 없다
                     ctx.ai_written = True
         except (guard.OutputRejected, _Budget):
             logger.info("chaesan explanation skipped")
@@ -709,6 +715,7 @@ class Engine:
             for h in ev.hits
         ]
         card = AnswerCard("answered", answer, ev.kind, ev.rows, docs, sources, badges, notes, [], unsupported)
+        card.parts = parts
         if ev.rows:
             aggregated = any(
                 t.startswith("s_") for c in ev.cards for t in c.tables
