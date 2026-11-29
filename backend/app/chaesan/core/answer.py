@@ -212,6 +212,7 @@ def build_explain_prompt(
     caveats: Sequence[str],
     schema: Sequence[str] = (),
     queries: Sequence[str] = (),
+    evidence_kind: str = "table",
 ) -> tuple[str, str, str]:
     """(임무 문장, 데이터 블록, 지시문). 채산 말투는 여기(설명 생성 프롬프트)에만 둔다: 말투를 바꾸는 별도 LLM 호출을 만들면
     호출 수와 숫자가 변형될 위험이 늘기 때문이다."""
@@ -222,6 +223,10 @@ def build_explain_prompt(
         data += "\n[조회한 SQL: 코드가 검사하고 실행한 것]\n" + "\n".join(queries)
     if caveats:
         data += "\n[주의점]\n" + "\n".join(f"- {c[:120]}" for c in caveats[:3])
+    # 근거 종류에 맞게 안내한다: 문서 목록에는 그래프가 없다(화면에 없는 것을 가리키지 않는다)
+    detail_where = (
+        "아래 목록과 원문 링크에서 볼 수 있어요" if evidence_kind == "documents" else "아래 그래프와 표에서 볼 수 있어요"
+    )
     instruction = (
         "위 [근거]만으로 대화하듯 3~5문장(400자 이내)으로 답하고 "
         'JSON {"answer": "...", "answers_question": true|false}만 출력한다. '
@@ -229,7 +234,7 @@ def build_explain_prompt(
         "답의 짜임: 첫 문장은 질문에 대한 결론 한 줄(숫자는 한두 개만), 이어서 [코드가 계산한 요약]이 있으면 그 값으로 "
         "눈에 띄는 점"
         "(가장 큰 값과 작은 값, 합계, 평균, 큰 순서)을 쉬운 말로 풀이하고, 마지막에 주의점이 있으면 한 문장으로 덧붙인다. "
-        "표의 값을 하나하나 나열하지 말고, 자세한 값은 '아래 그래프와 표에서 볼 수 있어요'라고 안내한다. "
+        f"표의 값을 하나하나 나열하지 말고, 자세한 값은 '{detail_where}'라고 안내한다. "
         "[근거]가 문서 목록이면 질문과 가장 관련 깊은 2~3건의 제목과 날짜를 짚어 알려 주고, "
         "[요약]의 총 건수와 기간을 함께 말한다. "
         "합계는 값이 건수·대수·인원처럼 더할 수 있는 것일 때만 말한다. 원인이나 이유(왜 그런지)는 [근거]에 없으면 말하지 않는다. "
