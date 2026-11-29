@@ -61,12 +61,9 @@ def is_foreign(text: str) -> bool:
     letters = [c for c in text if c.isalpha()]
     if len(letters) < _MIN_LETTERS:
         return False
-    # 한글 음절(가~힣), 호환 자모(ㅋ, ㅏ), 자모(U+1100대: 입력을 NFKC로 정규화하면 호환 자모가 이쪽으로 바뀐다)를 모두 한국어로 센다
-    korean = sum(
-        1
-        for c in letters
-        if "가" <= c <= "힣" or "\u3130" <= c <= "\u318f" or "\u1100" <= c <= "\u11ff" or "\ua960" <= c <= "\ua97f"
-    )
+    # 한글 음절, 호환 자모(ㅋ), U+1100대 자모를 모두 한국어로 센다(입력을 NFKC로 정규화하면 호환 자모가 U+1100대로 바뀐다)
+    ranges = (("가", "힣"), ("\u3130", "\u318f"), ("\u1100", "\u11ff"), ("\ua960", "\ua97f"))
+    korean = sum(1 for c in letters if any(lo <= c <= hi for lo, hi in ranges))
     return korean / len(letters) < _KOREAN_SHARE
 
 
