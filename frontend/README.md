@@ -19,6 +19,7 @@ js/settings-store.js    설정 값만 브라우저 저장소(localStorage)에 �
 js/settings-ui.js       설정 창(dialog)과 상단 어두운 화면 단추 연결
 js/theme-boot.js        모든 페이지의 <head>에서 먼저 불러와 저장된 설정을 그리기 전에 적용(깜빡임 방지, 읽기만 함)
 js/demand.js            기관 담당자용 개방 수요 요약 화면 스크립트(demand.html에서만 불러옴, 접근 키는 저장하지 않음)
+js/ci.js                기관 로고 파일(img/kspo-ci.svg 또는 png)이 있을 때만 상단에 "자료 제공"과 함께 보임
 js/hero.js              첫 화면 풍경 그림을 접속마다 5장 중 하나로 고름(외부 사진 없음)
 js/placeholder.js       입력창의 흐린 예시 문구(예시 질문을 4초마다 돌려 보여 줌, 입력값이 아니라 전송되거나 저장되지 않음)
 js/render.js            render(state): 대화 영역을 통째로 다시 그림
@@ -56,7 +57,7 @@ npm test        # node --test (의존성 설치 없음, tests 폴더의 *.test.m
 - 서버가 준 글자는 `textContent`로만 넣습니다(`innerHTML` 등 금지). 링크는 `https` + `data.go.kr`, `ksponco.or.kr`, `alio.go.kr`만.
 - 외부 CDN, 글꼴, 추적 스크립트 없음. 질문 원문은 브라우저 저장소와 서버에 저장하지 않습니다. 브라우저 저장소에는 화면 설정 값(글자 크기 등)만 저장합니다.
 - 스타일은 CSS 클래스로만 바꿉니다(CSP가 인라인 스타일을 막음).
-- 모든 화면에 "비공식 서비스"를 표시합니다. 기관 로고나 색을 흉내 내지 않습니다.
+- 모든 화면에 "비공식 서비스"를 표시합니다. 색은 기관이 공개한 색상 규정(Blue RGB 10,42,112, Sky Blue 27,153,196, Orange 255,127,0)을 참고했고, 기관 로고는 사용자가 사용 허락을 확인해 `img/kspo-ci.svg`(또는 png)로 넣을 때만 상단에 "자료 제공"으로 보입니다(채산이 직접 그리거나 변형하지 않습니다).
 
 ## 제작 방식
 
