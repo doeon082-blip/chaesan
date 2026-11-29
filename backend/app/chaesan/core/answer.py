@@ -152,6 +152,21 @@ def add_thousands(text: str) -> str:
     return _BARE_NUMBER.sub(lambda m: f"{int(m.group(1)):,}", text)
 
 
+_COUNT_DECIMAL: Final = re.compile(r"(?<![\d.])(\d[\d,]*)\.(\d+)(?=\s?(?:명|대|건|개|회|곳|번)\b|\s?(?:명|대|건|개|회|곳|번))")
+_PADDED_MONTH: Final = re.compile(r"(?<![\d\-/.])0([1-9])월")
+
+
+def tidy_text(text: str) -> str:
+    """AI 문장을 읽기 좋게 다듬는다: 사람·대수·건수의 소수점은 반올림해 정수로(104,936.2명 -> 104,937명),
+    '09월'은 '9월'로, 큰 수에는 쉼표. 평균처럼 코드가 계산한 값의 반올림이라 숫자 대조가 허용한다(summarize_table)."""
+
+    def whole(m: re.Match[str]) -> str:
+        value = Decimal(m.group(1).replace(",", "") + "." + m.group(2)).quantize(Decimal(1), rounding=ROUND_HALF_UP)
+        return f"{value:,}"
+
+    return add_thousands(_PADDED_MONTH.sub(r"\1월", _COUNT_DECIMAL.sub(whole, text)))
+
+
 def parse_answer_parts(data: dict[str, Any], sanitize: Any, head_chars: int) -> dict[str, Any] | None:
     """설명 AI의 답을 (결론, 풀이 목록, 주의) 세 부분으로 정리한다. 부분마다 정제하고 링크와 HTML은 지운다.
     옛 모양({"answer": "..."})도 받아서 결론 하나로 취급한다(시험과 호환). 결론이 없으면 None."""
@@ -162,8 +177,8 @@ def parse_answer_parts(data: dict[str, Any], sanitize: Any, head_chars: int) -> 
         return None
     raw_points = data.get("points")
     items = raw_points[:MAX_POINTS] if isinstance(raw_points, list) else []
-    points = [p for p in (add_thousands(sanitize(x, POINT_CHARS) or "") for x in items) if p]
-    note = add_thousands(sanitize(data.get("note"), NOTE_CHARS) or "")
+    points = [p for p in (tidy_text(sanitize(x, POINT_CHARS) or "") for x in items) if p]
+    note = tidy_text(sanitize(data.get("note"), NOTE_CHARS) or "")
     return {"headline": head, "points": points, "note": note}
 
 
@@ -325,7 +340,9 @@ def build_explain_prompt(
         "[코드가 계산한 요약]이 있으면 가장 큰 값과 작은 값, 합계, 평균을 쉬운 말로 풀이하고, "
         "[근거]가 문서 목록이면 질문과 가장 관련 깊은 2~3건의 제목과 날짜를 하나씩 짚는다. "
         "note는 자료의 한계나 주의점 한 문장이다(예: 지난 자료라 지금과 다를 수 있어요). 없으면 빈 글자. "
-        "표의 값을 하나하나 나열하지 않는다. "
+        "표의 값을 하나하나 나열하지 않는다. 표나 그래프를 보면 바로 알 수 있는 내용(순위 나열, 같은 값 되풀이)은 "
+        "풀이로 쓰지 않고, 가장 큰 값과 작은 값의 차이, 평균과의 비교처럼 읽어서 도움이 되는 것만 쓴다. "
+        "사람 수·대수·건수는 소수점 없이 정수로 말한다. "
         "숫자와 날짜는 [근거]에 있는 것만 아라비아 숫자(0~9)로 쓰고, 직접 계산하거나 합치지 않는다. "
         "시각(hour) 열은 근거에 괄호로 적힌 12시간 표기('오후 1시')로 말하고, 대수·인원·건수에는 단위(대, 명, 건)를 붙인다. "
         "'아래 표에서 볼 수 있어요' 같은 안내 문장은 쓰지 않는다(화면에 이미 있다). "
