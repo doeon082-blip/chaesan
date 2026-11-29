@@ -502,8 +502,8 @@ def test_summarize_table_is_computed_by_code_and_allows_its_numbers() -> None:
     lines, nums = summarize_table(rows)
     text = "\n".join(lines)
     assert "합계 38,047" in text and "평균 9,511.8" in text
-    assert "가장 큰 값 20,762(hour=8)" in text and "가장 작은 값 165(hour=2)" in text
-    assert "큰 순서 3개: hour=8 20,762, hour=9 16,804, hour=0 316" in text
+    assert "가장 큰 값 20,762(hour=8(오전 8시))" in text and "가장 작은 값 165(hour=2(새벽 2시))" in text
+    assert "큰 순서 3개: hour=8(오전 8시) 20,762, hour=9(오전 9시) 16,804, hour=0(오전 12시(자정)) 316" in text
     assert Decimal(38047) in nums and Decimal("9511.8") in nums
     # 요약의 숫자는 숫자 대조가 허용하고, 요약에도 없는 숫자는 여전히 걸러낸다
     allowed = [*rows, {"summary": [str(n) for n in nums]}]
@@ -560,3 +560,41 @@ def test_numbers_and_dates_in_given_caveats_are_allowed_but_invented_ones_are_no
     allowed = [{"n": 8}, {"caveats": [caveat]}]
     assert find_unsupported_numbers("총 8건이에요. 2026-11-28에 저장한 자료예요.", allowed) == []
     assert find_unsupported_numbers("총 8건이에요. 2026-11-29에 저장한 자료예요.", allowed) == ["29"]
+
+
+def test_hour_labels_are_spoken_style_and_their_numbers_are_allowed() -> None:
+    from app.chaesan.core.answer import find_unsupported_numbers, hour_label, hour_numbers, summarize_table
+
+    assert [hour_label(h) for h in (0, 2, 8, 12, 13, 19, 22)] == [
+        "오전 12시(자정)",
+        "새벽 2시",
+        "오전 8시",
+        "오후 12시(정오)",
+        "오후 1시",
+        "저녁 7시",
+        "밤 10시",
+    ]
+    assert hour_label(24) == "24시"
+    rows = [{"hour": 8, "n": 20762}, {"hour": 13, "n": 15988}, {"hour": 2, "n": 165}]
+    lines, nums = summarize_table(rows)
+    assert "hour=8(오전 8시)" in lines[0] and "hour=2(새벽 2시)" in "\n".join(lines)
+    allowed = [*rows, {"summary": [str(n) for n in nums]}, {"hours": [str(n) for n in hour_numbers()]}]
+    assert find_unsupported_numbers("오후 1시에 15,988대, 새벽 2시에 165대예요.", allowed) == []
+    assert find_unsupported_numbers("오후 1시에 15,989대예요.", allowed) == ["15,989"]
+
+
+def test_capped_results_never_get_a_total_or_average() -> None:
+    """조회가 행 수 상한에 닿아 일부만 가져왔으면 합계와 평균을 계산해서 주지 않는다(일부의 합을 전체 합계로 말하는 오답 방지)."""
+    from app.chaesan.core.answer import summarize_table
+
+    rows = [{"date": f"2024-07-{d:02d}", "n": d} for d in range(1, 51)]
+    full_lines, _ = summarize_table(rows)
+    cut_lines, nums = summarize_table(rows, capped=True)
+    assert "합계" in full_lines[0] and "평균" in full_lines[0]
+    text = "\n".join(cut_lines)
+    assert (
+        "합계와 평균은 계산하지 않는다" in text
+        and "합계 1,275" not in text
+        and "평균" not in text.replace("합계와 평균은 계산하지 않는다", "")
+    )
+    assert all(n not in (1275,) for n in nums)

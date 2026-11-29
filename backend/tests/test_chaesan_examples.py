@@ -14,7 +14,7 @@ from urllib.parse import urlparse
 
 import pytest
 
-from app.chaesan.core.answer import find_unsupported_numbers, summarize_table
+from app.chaesan.core.answer import find_unsupported_numbers, hour_numbers, summarize_table
 from app.chaesan.ingest.load import BACKEND_DIR, DB_PATH
 
 EXAMPLES = BACKEND_DIR.parent / "frontend" / "data" / "examples.json"
@@ -93,8 +93,20 @@ def test_no_personal_data_in_examples() -> None:
     assert not re.search(r"[\w.+-]+@[\w-]+\.[\w.]+", text)  # 이메일
 
 
+def _caveats_of(sources: list[dict[str, Any]]) -> list[str]:
+    """출처 카드의 주의점(엔진은 설명 AI에게 사실로 주고 그 숫자와 날짜의 사용을 허용한다). 카드 파일이 없으면 시험을 건너뛴다."""
+    cards_dir = DB_PATH.parent / "cards"
+    out: list[str] = []
+    for src in sources[:1]:
+        f = cards_dir / f"{src['id']}.json"
+        if not f.is_file():
+            pytest.skip("데이터 카드 없음")
+        out += [c[:120] for c in json.loads(f.read_text(encoding="utf-8")).get("caveats", [])[:3]]
+    return out
+
+
 def test_numeric_answers_only_use_numbers_found_in_the_evidence() -> None:
-    """표 근거로 답한 예시는 답 속 숫자가 모두 근거 표(또는 출처 기간·질문)에 있다(숫자 대조 통과)."""
+    """표 근거로 답한 예시는 답 속 숫자가 모두 근거 표(또는 출처 기간·질문·주의점)에 있다(숫자 대조 통과)."""
     checked = 0
     for e in ITEMS:
         r = e["response"]
@@ -104,7 +116,11 @@ def test_numeric_answers_only_use_numbers_found_in_the_evidence() -> None:
                 *({"period": s.get("period", "")} for s in r["sources"]),
                 {"question": e["question"]},
                 {"n": len(r["evidence_rows"])},  # 조회된 행 수(엔진도 같다)
-                {"summary": [str(n) for n in summarize_table(r["evidence_rows"])[1]]},  # 코드가 계산한 합계, 평균 등(엔진도 같다)
+                {"hours": [str(n) for n in hour_numbers()]},  # 시각 열의 12시간 표기(엔진도 같다)
+                {"caveats": _caveats_of(r["sources"])},
+                {
+                    "summary": [str(n) for n in summarize_table(r["evidence_rows"], capped=len(r["evidence_rows"]) >= 50)[1]]
+                },  # 코드가 계산한 합계, 평균 등(엔진도 같다)
             ]  # 질문에 쓴 연도 등도 허용(엔진도 같다)
             assert find_unsupported_numbers(r["answer"], rows) == [], e["question"]
             checked += 1
