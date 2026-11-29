@@ -45,3 +45,8 @@ backend/data/
 
 # 제출물(개인 주소 포함)·작업 폴더
 submission/
+
+# 배포용 접속 값과 비공개 키(절대 올리지 않는다)
+deploy/oracle.env
+*.pem
+*.key
