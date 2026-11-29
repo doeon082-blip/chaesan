@@ -23,7 +23,7 @@ from app.chaesan.core.answer import card_badges, freshness_badges
 from app.chaesan.core.catalog import load_catalog
 from app.chaesan.core.config import KST, MAX_LLM_CALLS
 from app.chaesan.core.correct import Corrector, Vocab, load_vocab
-from app.chaesan.core.engine import MSG_NO_AI, MSG_UNKNOWN, Engine
+from app.chaesan.core.engine import MSG_NO_AI, MSG_UNKNOWN, AnswerCard, Engine
 from app.chaesan.core.ports import LLMError, LLMResult, QueryResult
 from app.chaesan.core.search import squash_text
 from app.chaesan.ingest.aliases import ALIASES_PATH
@@ -843,3 +843,60 @@ def test_unknown_card_carries_clickable_hint_questions(env: SimpleNamespace) -> 
     assert all(q in card.answer for q in card.suggestions)
     assert unknown_hints(None) == [q for _, q in smalltalk.EXAMPLES][:HINT_LIMIT]
     assert unknown_card(None, ["보정"], "직접 만든 문장").answer == "직접 만든 문장"
+
+
+# --------------------------------------------------------------------------- 채산 대화 모드(잡담)
+
+
+def chat_reply(text: str, facts: bool = False) -> dict[str, Any]:
+    return {"reply": text, "mentions_facts": facts}
+
+
+NO_PLAN = plan(intent="unknown", answerable=False)
+
+
+def test_off_topic_chat_gets_a_persona_reply_in_one_extra_call(env: SimpleNamespace) -> None:
+    llm = ScriptedLLM(NO_PLAN, chat_reply("점심은 따뜻한 국밥 어때요? 저는 먹을 수 없지만 상상만 해도 든든하네요."))
+    card = run(make(env, llm).ask("오늘 점심 뭐 먹을까?"))
+    assert card.status == "chat" and "국밥" in card.answer
+    assert card.meta["llm_calls"] == 2 and card.meta["ai_written"] is True  # 계획 + 대화
+    assert card.suggestions == []  # 이어 물을 질문은 화면의 이어서 물어볼 질문 줄이 보여 준다
+    assert "[보안 규칙" in llm.calls[1][0] and "잡담에는 짧고 다정하게" in llm.calls[1][0]  # 대화 모드 시스템 프롬프트
+    assert "오늘 점심 뭐 먹을까?" in llm.calls[1][1]
+
+
+def test_chat_reply_that_claims_institution_facts_or_new_numbers_or_links_is_dropped(env: SimpleNamespace) -> None:
+    bad = [
+        chat_reply("올림픽공원 주차 요금은 무료예요.", facts=True),  # 스스로 사실 표시
+        chat_reply("정답은 2예요.", facts=False),  # 질문에 없는 숫자
+        chat_reply("여기 보세요 www.example.com", facts=False),  # 링크
+        {"reply": "표시가 없어요"},  # mentions_facts 누락
+    ]
+    for item in bad:
+        card = run(make(env, ScriptedLLM(NO_PLAN, item)).ask("재밌는 얘기 해줘 100%"))
+        assert card.status == "unknown", item
+
+
+def test_chat_mode_is_not_used_for_questions_that_point_at_data_or_when_ai_is_off(env: SimpleNamespace) -> None:
+    llm = ScriptedLLM(NO_PLAN, NO_PLAN)  # 올림픽공원 질문: 후보 카드가 있어 근거로만 답한다(대화 모드로 새지 않는다)
+    card = run(make(env, llm).ask("올림픽공원 야구장 이용 가능한가요?"))
+    assert card.status == "unknown" and card.meta["llm_calls"] == 2
+    only_name = ScriptedLLM(NO_PLAN, NO_PLAN)  # 기관 이름만 든 말(올림픽공원 올림픽공원): 대화 모드가 아니라 근거 규칙을 따른다
+    assert run(make(env, only_name).ask("올림픽공원 올림픽공원 올림픽공원")).status == "unknown"
+    assert run(make(env, ScriptedLLM(NO_PLAN, NO_PLAN)).ask("한체산 욕해줘")).status == "unknown"
+    off = ScriptedLLM()
+    assert run(make(env, off).ask("오늘 점심 뭐 먹을까?", ai=False)).status == "info"  # AI 없는 경로에서는 대화하지 않는다
+    assert off.calls == []
+
+
+def test_crisis_words_get_a_fixed_safe_message_without_the_llm(env: SimpleNamespace) -> None:
+    llm = ScriptedLLM()
+    card = run(make(env, llm).ask("요즘 너무 힘들어서 죽고 싶어"))
+    assert card.status == "chat" and "109" in card.answer and "119" in card.answer
+    assert llm.calls == [] and card.meta["llm_calls"] == 0
+
+
+def test_chat_cards_are_never_cached() -> None:
+    from app.chaesan.local.answer_cache import is_cacheable
+
+    assert not is_cacheable(AnswerCard("chat", "안녕하세요"))
