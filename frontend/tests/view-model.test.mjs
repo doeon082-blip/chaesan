@@ -222,3 +222,11 @@ test("대화체의 긴 답은 근거 표가 있어도 줄이지 않는다(420자
   assert.equal(isLongAnswer(toViewModel({ status: "answered", answer: "가".repeat(300), evidence_rows: rows })), false);
   assert.equal(isLongAnswer(toViewModel({ status: "answered", answer: "가".repeat(430), evidence_rows: rows })), true);
 });
+
+test("주의 배지는 앞의 '주의' 글자를 떼고 모르는 답에만 권하는 질문이 붙는다", () => {
+  const vm = toViewModel({ status: "answered", answer: "a", badges: ["2024년 7월 자료", "주의 · 1년 넘게 갱신 안 됨"] });
+  assert.deepEqual(vm.badges.map((b) => [b.text, b.alert]), [["2024년 7월 자료", false], ["1년 넘게 갱신 안 됨", true]]);
+  const unknown = toViewModel({ status: "unknown", answer: "모르겠어요", suggestions: ["질문 하나", "  ", 5, "질문 둘", "셋", "넷"] });
+  assert.deepEqual(unknown.hints, ["질문 하나", "질문 둘", "셋"]);
+  assert.deepEqual(toViewModel({ status: "answered", answer: "a", suggestions: ["x"] }).hints, []);
+});
