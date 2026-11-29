@@ -16,7 +16,7 @@ export function toViewModel(data) {
   const badgeTexts = (Array.isArray(data.badges) ? data.badges : []).filter((b) => typeof b === "string");
   const meta = isObject(data.meta) ? data.meta : {};
   // AI가 쓴 문장인가: 서버가 알려 주면 그 값, 모르면(미리 계산한 예시 답) 정상 답이고 AI 없이 찾은 결과가 아닐 때
-  const aiWritten = status === "answered" && !unsupported && !badgeTexts.includes(NO_AI_BADGE) && (typeof meta.ai_written === "boolean" ? meta.ai_written : true);
+  const aiWritten = (status === "answered" || status === "chat") && !unsupported && !badgeTexts.includes(NO_AI_BADGE) && (typeof meta.ai_written === "boolean" ? meta.ai_written : true);
   return emptyViewModel({
     aiWritten,
     status,
@@ -29,7 +29,7 @@ export function toViewModel(data) {
     badges: (Array.isArray(data.badges) ? data.badges : [])
       .filter((b) => typeof b === "string" && b.length > 0)
       .map((b) => ({ text: b.replace(/^주의\s*[·:]\s*/, ""), alert: ALERT_BADGE.test(b) })), // '주의' 글자는 배지 줄 앞에 한 번만 보인다
-    hints: status === "unknown" && Array.isArray(data.suggestions) ? data.suggestions.filter((q) => typeof q === "string" && q.trim().length > 0).map((q) => q.trim().slice(0, 80)).slice(0, 3) : [],
+    hints: (status === "unknown" || status === "chat") && Array.isArray(data.suggestions) ? data.suggestions.filter((q) => typeof q === "string" && q.trim().length > 0).map((q) => q.trim().slice(0, 80)).slice(0, 3) : [],
     corrections: (Array.isArray(data.corrections) ? data.corrections : []).filter((c) => typeof c === "string"),
     table: tableOf(data.evidence_rows, isObject(data.column_labels) ? data.column_labels : {}),
     documents: documentsOf(data.documents),

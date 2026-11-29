@@ -27,7 +27,7 @@ export function botMessage(message, handlers, canCopy) {
     el(
       "article",
       { class: "answer-card" },
-      el("div", { class: "card-head" }, vm.status === "info" ? null : el("span", { class: "lane-chip" }, el("i", { class: "lane-icon", "aria-hidden": "true" }), laneLabel(vm.lane)), showStatus ? el("span", { class: `status-chip tone-${vm.tone}`, text: vm.label }) : null),
+      el("div", { class: "card-head" }, vm.status === "info" || vm.status === "chat" ? null : el("span", { class: "lane-chip" }, el("i", { class: "lane-icon", "aria-hidden": "true" }), laneLabel(vm.lane)), showStatus ? el("span", { class: `status-chip tone-${vm.tone}`, text: vm.label }) : null),
       source?.kind === "example" ? el("p", { class: "example-mark", text: source.generatedAt ? `미리 계산한 답 · ${source.generatedAt} 기준` : "미리 계산한 답" }) : null,
       vm.corrections.map((c) => el("p", { class: "correction", text: `✎ ${c}` })),
       vm.numberNotice ? el("p", { class: "number-notice", text: vm.numberNotice }) : null,

@@ -12,6 +12,7 @@ export const LONG_ANSWER = 420; // 근거 표가 따로 있을 때 이보다 긴
 export const STATUS = {
   answered: { label: "답변", tone: "ok" },
   info: { label: "안내", tone: "ok" },
+  chat: { label: "대화", tone: "ok" },
   unknown: { label: "근거를 찾지 못했어요", tone: "warn" },
   clarify: { label: "확인이 필요해요", tone: "warn" },
   planned: { label: "아직 연결하지 않은 자료예요", tone: "warn" },
