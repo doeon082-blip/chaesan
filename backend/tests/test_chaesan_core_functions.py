@@ -619,3 +619,13 @@ def test_summary_allows_the_whole_number_rounding_of_an_average() -> None:
     rows = [{"m": "01", "n": 104936}, {"m": "02", "n": 104937}, {"m": "03", "n": 104937}]  # 평균 104,936.67
     _, nums = summarize_table(rows)
     assert Decimal("104937") in nums and Decimal("104936.7") in nums
+
+
+def test_tidy_text_rounds_counts_unpads_months_and_adds_commas() -> None:
+    from app.chaesan.core.answer import tidy_text
+
+    assert tidy_text("월평균 104936.2명이에요") == "월평균 104,936명이에요"
+    assert tidy_text("평균 1,234.5대") == "평균 1,235대"
+    assert tidy_text("09월과 12월, 01월") == "9월과 12월, 1월"
+    assert tidy_text("2023-09월 기준 3.5배") == "2023-09월 기준 3.5배"  # 날짜 속 0과 사람·대수가 아닌 소수는 그대로
+    assert tidy_text("비율은 12.5%예요") == "비율은 12.5%예요"
