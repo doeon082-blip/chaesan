@@ -558,6 +558,13 @@ class Engine:
         for i, row in enumerate(ev.rows[:EVIDENCE_ROWS_FOR_LLM], start=1):
             cells = ", ".join(f"{k}={guard.sanitize_untrusted(str(v), 80)[0]}" for k, v in row.items())
             lines.append(f"{i}) {cells}")
+        if ev.rows:
+            shown = min(len(ev.rows), EVIDENCE_ROWS_FOR_LLM)
+            capped = ""
+            if len(ev.rows) >= SQL_ROW_LIMIT:  # 조회 상한에 닿으면 실제 행은 더 많을 수 있다
+                capped = f" 조회 상한({SQL_ROW_LIMIT}행)에 닿아 더 많을 수 있으니 '{SQL_ROW_LIMIT}개 이상'처럼 말한다."
+            total_line = f"[요약] 조회된 행은 총 {len(ev.rows)}개이고 위에는 앞의 {shown}개만 보여 준다."
+            lines.append(f"{total_line} 개수를 말할 때는 이 총 행 수를 쓴다.{capped}")
         lines += summarize_table(ev.rows)[0]  # 합계, 평균, 최대와 최소는 코드가 계산해서 준다(LLM이 직접 계산하지 않게)
         for h in ev.hits:
             body = f" / {guard.sanitize_untrusted(h.body, 120)[0]}" if h.body else ""
@@ -580,6 +587,7 @@ class Engine:
                     caveats,
                     schema_lines(ev.cards),
                     [guard.sanitize_untrusted(ev.sql, 400)[0]] if ev.sql else [],
+                    ev.kind,
                 ),
                 ANSWER_SCHEMA,
                 ANSWER_MAX_TOKENS,
@@ -592,7 +600,12 @@ class Engine:
                 allowed: list[dict[str, Any]] = [
                     *ev.rows,
                     *({"title": h.title, "date": h.doc_date, "body": h.body} for h in ev.hits),
-                    {"n": count, "total": ev.total, "shown": len(ev.hits)},
+                    {
+                        "n": count,
+                        "total": ev.total,
+                        "shown": len(ev.hits),
+                        "shown_rows": min(len(ev.rows), EVIDENCE_ROWS_FOR_LLM),
+                    },
                     {"first": ev.first_date, "last": ev.last_date},
                     {"periods": [f"{c.period_start}~{c.period_end}" for c in ev.cards]},
                     {"when": [str(when.start), str(when.end)] if when and when.start else []},
