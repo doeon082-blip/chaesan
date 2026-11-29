@@ -527,3 +527,26 @@ def test_column_labels_use_card_names_and_readable_aliases() -> None:
     cols = [{"name": "hour", "ko": "시간대"}, {"name": "entries", "ko": "입차 수"}, {"name": "cars", "ko": "주차대수"}]
     got = column_labels(cols, ["hour", "total_entries", "sum_cars", "n", "mystery", "total_unknown"])
     assert got == {"hour": "시간대", "total_entries": "입차 수 합계", "sum_cars": "주차대수 합계", "n": "건수"}
+
+
+def test_explain_prompt_points_to_the_right_place_for_details() -> None:
+    """문서 목록에는 그래프가 없으므로 '아래 목록과 원문 링크'를, 표에는 '아래 그래프와 표'를 가리킨다."""
+    from app.chaesan.core.answer import build_explain_prompt
+
+    docs = build_explain_prompt("q", ["- [2020-01-01] 제목"], [], evidence_kind="documents")[2]
+    table = build_explain_prompt("q", ["1) a=1"], [], evidence_kind="table")[2]
+    assert "아래 목록과 원문 링크에서 볼 수 있어요" in docs and "그래프" not in docs.split("자세한 값은", 1)[1][:40]
+    assert "아래 그래프와 표에서 볼 수 있어요" in table
+
+
+def test_evidence_lines_give_the_total_row_count_and_warn_when_capped() -> None:
+    """보이는 행 수(20)를 전체 개수로 착각하지 않게, 코드가 총 행 수를 알려 주고 조회 상한에 닿으면 단정하지 말라고 한다."""
+    from app.chaesan.core.config import SQL_ROW_LIMIT
+    from app.chaesan.core.engine import Engine, _Evidence
+
+    few = _Evidence(rows=[{"a": i} for i in range(7)])
+    text = "\\n".join(Engine._evidence_lines(few, {}))
+    assert "조회된 행은 총 7개이고 위에는 앞의 7개만" in text and "이상" not in text
+    many = _Evidence(rows=[{"a": i} for i in range(SQL_ROW_LIMIT)])
+    text = "\\n".join(Engine._evidence_lines(many, {}))
+    assert f"총 {SQL_ROW_LIMIT}개이고 위에는 앞의 20개만" in text and f"'{SQL_ROW_LIMIT}개 이상'" in text
