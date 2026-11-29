@@ -16,7 +16,7 @@ test("정상 응답: 한 줄 답·배지·출처가 그대로 나온다", () => 
   assert.deepEqual(vm.badges.map((b) => b.alert), [false, true]);
   assert.equal(vm.sources[0].label, "주차 현황(15133891)");
   assert.equal(vm.sources[0].href, "https://www.data.go.kr/data/15133891/fileData.do");
-  assert.deepEqual(vm.table.rows[0].map((c) => c.text), ["14", "215,528"]);
+  assert.deepEqual(vm.table.rows[0].map((c) => c.text), ["오후 2시", "215,528"]);
 });
 
 test("숫자 미확인이 있으면 한 줄 답을 숨기고 근거 표만 보인다", () => {
@@ -115,7 +115,7 @@ test("막대 그래프: 3~24행, 숫자 열이 있을 때만. 길이는 값/최�
   assert.equal(t.chart.labelColumn, "hour");
   assert.deepEqual(t.chart.bars.map((b) => b.share), [0.25, 0.5, 0.75, 1]);
   assert.deepEqual(t.chart.bars.map((b) => b.top), [false, false, false, true]);
-  assert.equal(t.chart.bars[3].label, "3");
+  assert.equal(t.chart.bars[3].label, "오전 3시"); // 시각은 12시간 표기로
   assert.equal(t.chart.bars[3].text, "400"); // 표와 같은 서식(1만 미만은 쉼표 없음)
   assert.equal(toViewModel({ ...base, evidence_rows: hourly(2) }).table.chart, null); // 너무 적음
   assert.equal(toViewModel({ ...base, evidence_rows: hourly(CHART_MAX_ROWS + 1) }).table.chart, null); // 너무 많음
@@ -229,4 +229,14 @@ test("주의 배지는 앞의 '주의' 글자를 떼고 모르는 답에만 권�
   const unknown = toViewModel({ status: "unknown", answer: "모르겠어요", suggestions: ["질문 하나", "  ", 5, "질문 둘", "셋", "넷"] });
   assert.deepEqual(unknown.hints, ["질문 하나", "질문 둘", "셋"]);
   assert.deepEqual(toViewModel({ status: "answered", answer: "a", suggestions: ["x"] }).hints, []);
+});
+
+test("시각은 12시간 표기, 값 열의 한글 이름에서 단위를 짐작해 그래프 값 뒤에 붙인다", async () => {
+  const { hourLabel, unitOf } = await import("../js/lib/format.js");
+  assert.deepEqual([0, 1, 11, 12, 13, 23].map(hourLabel), ["오전 12시", "오전 1시", "오전 11시", "오후 12시", "오후 1시", "오후 11시"]);
+  assert.deepEqual([-1, 24, 1.5, "3", null].map(hourLabel), [null, null, null, null, null]);
+  assert.deepEqual(["입차 수 합계", "주차대수", "이용자 수", "건수", "평균 점수", ""].map(unitOf), ["대", "대", "명", "건", "", ""]);
+  const rows = [{ hour: 0, total_entries: 316 }, { hour: 8, total_entries: 20762 }, { hour: 13, total_entries: 15988 }];
+  const vm = toViewModel({ status: "answered", answer: "a", evidence_rows: rows, column_labels: { hour: "시간대", total_entries: "입차 수 합계" } });
+  assert.deepEqual(vm.table.chart.bars.map((b) => [b.label, b.text]), [["오전 12시", "316대"], ["오전 8시", "20,762대"], ["오후 1시", "15,988대"]]);
 });
