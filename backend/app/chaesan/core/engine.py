@@ -29,6 +29,9 @@ from app.chaesan.core.answer import (
     fallback_answer,
     find_unsupported_numbers,
     has_hangul_number,
+    hour_label,
+    hour_numbers,
+    is_hour_column,
     summarize_table,
 )
 from app.chaesan.core.catalog import Card, Catalog
@@ -565,7 +568,12 @@ class Engine:
                 f"아래는 그중 {len(ev.hits)}건."
             )
         for i, row in enumerate(ev.rows[:EVIDENCE_ROWS_FOR_LLM], start=1):
-            cells = ", ".join(f"{k}={guard.sanitize_untrusted(str(v), 80)[0]}" for k, v in row.items())
+            cells = ", ".join(
+                f"{k}={v}({hour_label(v)})"
+                if is_hour_column(k) and isinstance(v, int) and not isinstance(v, bool)
+                else f"{k}={guard.sanitize_untrusted(str(v), 80)[0]}"
+                for k, v in row.items()
+            )
             lines.append(f"{i}) {cells}")
         if ev.rows:
             shown = min(len(ev.rows), EVIDENCE_ROWS_FOR_LLM)
@@ -574,7 +582,9 @@ class Engine:
                 capped = f" 조회 상한({SQL_ROW_LIMIT}행)에 닿아 더 많을 수 있으니 '{SQL_ROW_LIMIT}개 이상'처럼 말한다."
             total_line = f"[요약] 조회된 행은 총 {len(ev.rows)}개이고 위에는 앞의 {shown}개만 보여 준다."
             lines.append(f"{total_line} 개수를 말할 때는 이 총 행 수를 쓴다.{capped}")
-        lines += summarize_table(ev.rows)[0]  # 합계, 평균, 최대와 최소는 코드가 계산해서 준다(LLM이 직접 계산하지 않게)
+        lines += summarize_table(ev.rows, capped=len(ev.rows) >= SQL_ROW_LIMIT)[
+            0
+        ]  # 합계, 평균, 최대와 최소는 코드가 계산해서 준다(LLM이 직접 계산하지 않게)
         for h in ev.hits:
             body = f" / {guard.sanitize_untrusted(h.body, 120)[0]}" if h.body else ""
             title = guard.sanitize_untrusted(h.title, 120)[0]  # 데이터 속 지시문은 삭제한 사본만 LLM에 준다
@@ -618,10 +628,11 @@ class Engine:
                     {"first": ev.first_date, "last": ev.last_date},
                     {"periods": [f"{c.period_start}~{c.period_end}" for c in ev.cards]},
                     {"when": [str(when.start), str(when.end)] if when and when.start else []},
-                    {"summary": [str(n) for n in summarize_table(ev.rows)[1]]},
+                    {"summary": [str(n) for n in summarize_table(ev.rows, capped=len(ev.rows) >= SQL_ROW_LIMIT)[1]]},
+                    {"hours": [str(n) for n in hour_numbers()] if any(is_hour_column(k) for r in ev.rows for k in r) else []},
                     {
                         "caveats": [c[:120] for c in caveats[:3]]
-                    },  # 설명 AI에게 사실로 준 주의점(사람이 데이터로 확인한 문장)의 숫자와 날짜도 말할 수 있다
+                    },  # 설명 AI에게 사실로 준 주의점(사람이 확인한 문장)의 숫자와 날짜도 말할 수 있다
                 ]
                 unsupported = find_unsupported_numbers(text, allowed)
                 ctx.hangul_number = has_hangul_number(text)
