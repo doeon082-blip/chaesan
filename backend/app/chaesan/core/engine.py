@@ -19,7 +19,7 @@ from dataclasses import asdict, dataclass, field
 from datetime import date
 from typing import Any, Final, Literal
 
-from app.chaesan.core import demand, guard, josa, keywords, smalltalk
+from app.chaesan.core import chat, demand, guard, josa, keywords, smalltalk
 from app.chaesan.core.answer import (
     ANSWER_SCHEMA,
     NO_BODY_BADGE,
@@ -71,7 +71,7 @@ from app.chaesan.core.when import Prefer, When, parse_when
 logger = logging.getLogger(__name__)
 
 type Status = Literal[
-    "answered", "info", "unknown", "clarify", "blocked", "planned", "error"
+    "answered", "info", "chat", "unknown", "clarify", "blocked", "planned", "error"
 ]  # info: 인사·도움말 안내(데이터 답변 아님)
 
 MSG_UNKNOWN: Final = (
@@ -221,6 +221,17 @@ class Engine:
         self._corrector = corrector or Corrector(vocab)
         self._weights = {c.id: c.weight for c in catalog.cards.values()}
         self._boost_names = {c.id: name_terms(c) for c in catalog.loaded() if c.id in DOC_SOURCES}
+        # 질문에 이 낱말이 있으면 기관, 시설에 관한 말이다: 대화 모드로 보내지 않고 근거로만 답하거나 모른다고 한다
+        self._domain_terms = frozenset(
+            squash_text(t)
+            for t in [
+                *GENERIC,
+                *vocab.abbreviations,
+                *vocab.abbreviations.values(),
+                *(t for c in catalog.cards.values() for t in name_terms(c)),
+            ]
+            if len(squash_text(t)) >= 2
+        )
         # 개방 수요 기록에 넣어도 되는 낱말: 사전·보호 낱말·데이터 이름뿐(이름·전화번호 같은 개인정보는 여기에 없다)
         self._whitelist = frozenset(
             [*vocab.words, *vocab.known, *vocab.abbreviations, *(t for c in catalog.cards.values() for t in name_terms(c))]
@@ -295,6 +306,8 @@ class Engine:
         kind = smalltalk.detect(clean)
         if kind is not None:  # 인사·도움말·자기소개: AI를 부르지 않고 안내 카드로 끝낸다(자료를 근거로 한 답이 아니다)
             return AnswerCard("info", smalltalk.reply(kind))
+        if chat.is_crisis(clean):  # 자해를 암시하는 말: AI 없이 고정 안내문으로(상담전화 안내)
+            return AnswerCard("chat", chat.CRISIS_REPLY)
         if smalltalk.is_foreign(clean):  # 한국어가 아닌 질문: AI를 부르지 않고 한국어로 물어 달라고 안내한다
             return AnswerCard("info", smalltalk.FOREIGN_NOTICE)
         now = await self._clock.now()
@@ -337,6 +350,14 @@ class Engine:
                 plan, evidence = rescued
         ctx.intent, ctx.plan_ok = plan.intent, True
         if not plan.answerable:
+            squashed = squash_text(q)
+            about_domain = any(t in squashed for t in self._domain_terms)  # 올림픽공원, 한체산 같은 기관 낱말이 든 질문
+            offtopic = (
+                ranking.fallback and not ranking.planned and not about_domain and not ctx.no_ai
+            )  # 데이터를 전혀 가리키지 않는 말
+            talk = await self._chat(q, ctx, notes) if offtopic else None  # 잡담은 채산 페르소나로 대답
+            if talk is not None:
+                return talk
             await self._record(now, "no_data", plan.intent, ranking, q, [])
             return unknown_card(ranking, notes)
         if evidence is None or evidence.kind == "none":
@@ -366,13 +387,20 @@ class Engine:
     # ------------------------------------------------------------------ 계획 + 실행(재계획 1회)
 
     async def _llm_json(
-        self, ctx: _Ctx, parts: tuple[str, str, str], schema: dict[str, Any], max_tokens: int, temperature: float
+        self,
+        ctx: _Ctx,
+        parts: tuple[str, str, str],
+        schema: dict[str, Any],
+        max_tokens: int,
+        temperature: float,
+        *,
+        chat_mode: bool = False,
     ) -> dict[str, Any]:
         if ctx.no_ai or ctx.calls >= MAX_LLM_CALLS:
             raise _Budget
         task, data, instruction = parts
         nonce, canary = guard.new_nonce(), guard.new_canary()
-        system = guard.build_system_prompt(task, nonce, canary)
+        system = guard.build_system_prompt(task, nonce, canary, chat=chat_mode)
         user = f"{guard.wrap_untrusted(data, nonce)}\n\n{instruction}"
         ctx.calls += 1
         started = time.perf_counter()
@@ -470,6 +498,21 @@ class Engine:
                 used.update({h.source_id: cands[h.source_id] for h in ev.hits if h.source_id in cands})
         ev.cards = list(used.values())
         return ev
+
+    async def _chat(self, q: str, ctx: _Ctx, notes: list[str]) -> AnswerCard | None:
+        """데이터와 상관없는 말에 '채산' 페르소나로 대답한다(AI 호출 1번).
+        기관 사실을 말했다고 표시했거나 검사에 걸리면 None: 호출한 쪽이 '모른다'로 끝낸다.
+        올림픽공원, 한체산 질문은 여기로 오지 않는다(후보 카드가 있으면 근거로만 답한다)."""
+        parts = chat.build_chat_prompt(q)
+        try:
+            data = await self._llm_json(ctx, parts, chat.CHAT_SCHEMA, chat.CHAT_MAX_TOKENS, chat.CHAT_TEMPERATURE, chat_mode=True)
+        except (guard.OutputRejected, _Budget):
+            return None
+        reply = chat.check_reply(data, q, guard.sanitize_output_text)
+        if reply is None:
+            return None
+        ctx.ai_written = True
+        return AnswerCard("chat", reply, corrections=notes)  # 이어 물을 질문은 화면의 이어서 물어볼 질문 줄이 보여 준다
 
     async def _ask_without_ai(
         self, q: str, today: date, when: When | None, ranking: Ranking, notes: list[str], ctx: _Ctx
