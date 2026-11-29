@@ -1,0 +1,26 @@
+# systemd 서비스: 서버가 켜질 때 채산을 자동으로 시작하고, 죽으면 다시 켠다. /etc/systemd/system/chaesan.service로 설치된다.
+[Unit]
+Description=채산(비공식) 서버
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=chaesan
+Group=chaesan
+WorkingDirectory=/opt/chaesan/backend
+# 비밀값(API 키, 접근 키 등)은 소유자만 읽을 수 있는 이 파일에서 읽는다
+EnvironmentFile=/etc/chaesan/chaesan.env
+# 앞단의 프록시(Caddy)가 같은 서버에서 붙으므로 로컬 주소에서만 받는다. 프록시 헤더는 프록시가 직접 덮어쓴다(deploy/Caddyfile)
+ExecStart=/opt/chaesan/backend/.venv/bin/uvicorn app.chaesan.local.app:app --host 127.0.0.1 --port 8100 --no-proxy-headers
+Restart=on-failure
+RestartSec=3
+
+# 권한 줄이기: 쓰기는 기록 폴더만, 나머지 시스템은 읽기 전용
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/chaesan/backend/data
+
+[Install]
+WantedBy=multi-user.target
