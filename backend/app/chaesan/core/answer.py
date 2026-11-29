@@ -129,9 +129,35 @@ def has_hangul_number(text: str) -> bool:
 
 ANSWER_SCHEMA: Final[dict[str, Any]] = {
     "type": "object",
-    "properties": {"answer": {"type": "string"}, "answers_question": {"type": "boolean"}},
-    "required": ["answer", "answers_question"],
+    "properties": {
+        "headline": {"type": "string"},  # 질문에 대한 결론 한 문장
+        "points": {"type": "array", "items": {"type": "string"}},  # 짧은 풀이 2~4개
+        "note": {"type": "string"},  # 자료의 한계나 주의점 한 문장(없으면 빈 글자)
+        "answers_question": {"type": "boolean"},
+    },
+    "required": ["headline", "points", "note", "answers_question"],
 }
+MAX_POINTS: Final = 4
+POINT_CHARS: Final = 170
+NOTE_CHARS: Final = 220
+
+
+def parse_answer_parts(data: dict[str, Any], sanitize: Any, head_chars: int) -> dict[str, Any] | None:
+    """설명 AI의 답을 (결론, 풀이 목록, 주의) 세 부분으로 정리한다. 부분마다 정제하고 링크와 HTML은 지운다.
+    옛 모양({"answer": "..."})도 받아서 결론 하나로 취급한다(시험과 호환). 결론이 없으면 None."""
+    head = sanitize(data.get("headline") if data.get("headline") is not None else data.get("answer"), head_chars)
+    if not head:
+        return None
+    raw_points = data.get("points")
+    items = raw_points[:MAX_POINTS] if isinstance(raw_points, list) else []
+    points = [p for p in (sanitize(x, POINT_CHARS) for x in items) if p]
+    note = sanitize(data.get("note"), NOTE_CHARS) or ""
+    return {"headline": head, "points": points, "note": note}
+
+
+def join_parts(parts: dict[str, Any]) -> str:
+    """세 부분을 한 문장 덩어리로 합친다(숫자 대조, 옛 화면, 복사용 기본값)."""
+    return " ".join([parts["headline"], *parts["points"], *([parts["note"]] if parts["note"] else [])])
 
 
 # 조회 결과 요약: 설명 LLM이 직접 계산하지 않고 이 값을 쓰게 한다(합계, 평균, 가장 큰 값과 작은 값, 큰 순서). 계산은 코드가 한다.
@@ -279,21 +305,24 @@ def build_explain_prompt(
         "아래 목록과 원문 링크에서 볼 수 있어요" if evidence_kind == "documents" else "아래 그래프와 표에서 볼 수 있어요"
     )
     instruction = (
-        "위 [근거]만으로 대화하듯 3~5문장(400자 이내)으로 답하고 "
-        'JSON {"answer": "...", "answers_question": true|false}만 출력한다. '
+        "위 [근거]만으로 대화하듯 답하고 "
+        'JSON {"headline": "...", "points": ["...", "..."], "note": "...", "answers_question": true|false}만 출력한다. '
+        "headline은 질문에 대한 결론 한 문장이다(숫자는 한두 개만). 질문이 '언제 붐벼?', '얼마나 많아?'처럼 일반적으로 물으면 "
+        "'2024년 7월 기록을 분석해 보니 오전 8시에 가장 붐볐어요'처럼 [자료 설명]의 자료 기간을 밝히고 "
+        "지난 기록을 분석한 결과로 말한다. "
+        "points는 짧은 풀이 2~4개(각각 한 문장)다: "
+        "[코드가 계산한 요약]이 있으면 가장 큰 값과 작은 값, 합계, 평균을 쉬운 말로 풀이하고, "
+        "[근거]가 문서 목록이면 질문과 가장 관련 깊은 2~3건의 제목과 날짜를 하나씩 짚고 [요약]의 총 건수와 기간을 알려 준다. "
+        "note는 자료의 한계나 주의점 한 문장이다(예: 지난 자료라 지금과 다를 수 있어요). 없으면 빈 글자. "
+        "표의 값을 하나하나 나열하지 않는다. "
         "숫자와 날짜는 [근거]에 있는 것만 아라비아 숫자(0~9)로 쓰고, 직접 계산하거나 합치지 않는다. "
-        "답의 짜임: 첫 문장은 질문에 대한 결론 한 줄(숫자는 한두 개만), 이어서 [코드가 계산한 요약]이 있으면 그 값으로 "
-        "눈에 띄는 점"
-        "(가장 큰 값과 작은 값, 합계, 평균, 큰 순서)을 쉬운 말로 풀이하고, 마지막에 주의점이 있으면 한 문장으로 덧붙인다. "
         "시각(hour) 열은 근거에 괄호로 적힌 12시간 표기('오후 1시')로 말하고, 대수·인원·건수에는 단위(대, 명, 건)를 붙인다. "
-        f"표의 값을 하나하나 나열하지 말고, 자세한 값은 '{detail_where}'라고 안내한다. "
-        "[근거]가 문서 목록이면 질문과 가장 관련 깊은 2~3건의 제목과 날짜를 짚어 알려 주고, "
-        "[요약]의 총 건수와 기간을 함께 말한다. "
+        f"자세한 값은 '{detail_where}'라고 한 번 안내한다(headline이나 note에). "
         "합계는 값이 건수·대수·인원처럼 더할 수 있는 것일 때만 말한다. 원인이나 이유(왜 그런지)는 [근거]에 없으면 말하지 않는다. "
-        "[근거]에 없는 내용은 말하지 않는다. 근거가 문서 제목뿐이면 내용을 지어내지 말고 '기록에 따르면'처럼 말한다. "
         "열의 뜻은 [자료 설명]을 따른다. 결과 열 이름이 SUM(users)처럼 모호하면 [조회한 SQL]의 조건과 계산이 그 값의 뜻이다: "
         "그 계산이 질문의 조건을 그대로 구했다면 그 값으로 답한다. 질문의 말(붐빈다, 많다)을 근거의 수량(대수, 인원, 건수)으로 "
-        "읽을 수 있으면 답하되, 어떤 수량을 기준으로 읽었는지 답에 밝힌다. "
+        "읽을 수 있으면 답하되, 어떤 수량을 기준으로 읽었는지 밝힌다. "
+        "근거가 문서 제목뿐이면 내용을 지어내지 말고 '기록에 따르면'처럼 말한다. 근거에 없는 내용은 말하지 않는다. "
         "[주의점] 중 이 답에 실제로 영향을 주는 것만 한 문장으로 덧붙이고(해당이 없으면 아무것도 덧붙이지 않는다), "
         "그 때문에 answers_question을 false로 하지 않는다. "
         "질문에 나온 이름(장소·종목·기관 등)이 [근거]·[자료 설명]·[조회한 SQL] 어디에도 나오지 않으면 "
