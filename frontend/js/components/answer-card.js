@@ -7,6 +7,7 @@ import { badges } from "./badges.js";
 import { copyButton } from "./copy-button.js";
 import { documentList } from "./documents.js";
 import { evidence } from "./evidence.js";
+import { hintChips } from "./hint-chips.js";
 import { retryButton } from "./retry-button.js";
 import { sourceList } from "./sources.js";
 import { el } from "../lib/dom.js";
@@ -31,13 +32,14 @@ export function botMessage(message, handlers, canCopy) {
       vm.corrections.map((c) => el("p", { class: "correction", text: `✎ ${c}` })),
       vm.numberNotice ? el("p", { class: "number-notice", text: vm.numberNotice }) : null,
       answerBlock(message, handlers),
+      hintChips(vm.hints, handlers.onPick),
       vm.retryable ? retryButton(() => handlers.onRetry(message.id)) : null,
       badges(vm.badges),
       evidence(message, handlers),
       documentList(vm.documents),
       sourceList(vm.sources),
       aiNote(vm),
-      el("div", { class: "card-foot" }, el("span", { class: "foot-note", text: vm.notice && vm.notice !== FOOT_LINE ? `${FOOT_LINE} · ${vm.notice}` : FOOT_LINE }), copyButton(vm.answer, canCopy, handlers.onCopy)),
+      el("div", { class: "card-foot" }, el("span", { class: "foot-note", text: FOOT_LINE, title: vm.notice || null }), copyButton(vm.answer, canCopy, handlers.onCopy)),
     ),
   );
 }
