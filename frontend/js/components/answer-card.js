@@ -1,5 +1,6 @@
 // 화면 조각: '값을 받아 DOM 요소를 돌려주는 함수'. 글자는 el()의 text/자식(= textContent)으로만 넣고, 링크는 view-model이 허용 목록을 통과시킨 href만 받는다.
 
+import { copyTextOf } from "../view-model.js";
 import { answerBlock } from "./answer-block.js";
 import { avatar } from "./avatar.js";
 import { aiNote } from "./ai-note.js";
@@ -39,7 +40,7 @@ export function botMessage(message, handlers, canCopy) {
       documentList(vm.documents),
       sourceList(vm.sources),
       aiNote(vm),
-      el("div", { class: "card-foot" }, el("span", { class: "foot-note", text: FOOT_LINE, title: vm.notice || null }), copyButton(vm.answer, canCopy, handlers.onCopy)),
+      el("div", { class: "card-foot" }, el("span", { class: "foot-note", text: FOOT_LINE, title: vm.notice || null }), copyButton(copyTextOf(vm), canCopy, handlers.onCopy)),
     ),
   );
 }
