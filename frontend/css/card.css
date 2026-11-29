@@ -50,3 +50,5 @@
 
 .ai-note { margin-top: 10px; color: var(--sub); font-size: .82rem; line-height: 1.55; }
 .ai-note a { color: inherit; text-decoration: underline; }
+.badge-label { align-self: center; padding: 0 2px 0 6px; font-size: .78rem; font-weight: 800; color: var(--warn); }
+.hint-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 2px 0 14px; }

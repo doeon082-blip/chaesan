@@ -5,6 +5,10 @@ body { display: flex; flex-direction: column; }
 
 /* ---- 상단 바 ---- */
 .topbar { position: sticky; top: 0; z-index: 20; background: var(--bg); border-bottom: 1px solid var(--line); padding-top: env(safe-area-inset-top); }
+.ci-slot { display: inline-flex; align-items: center; gap: 6px; margin-left: 10px; padding-left: 10px; border-left: 1px solid var(--line); color: var(--faint); font-size: .7rem; }
+.ci-slot[hidden] { display: none; }
+.ci-img { height: 22px; width: auto; max-width: 110px; display: block; }
+@media (max-width: 440px) { .ci-text { display: none; } }
 .top-actions { display: flex; gap: 6px; margin-left: auto; }
 .icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--ink); }
 .icon-btn:hover { background: var(--surface-2); }
