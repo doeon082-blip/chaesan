@@ -1,29 +1,29 @@
 /* 채산 화면 기본: 색·글자·간격 변수, 기본 요소, 갈래별 색.
-   디자인 방향: 따뜻한 종이색 바탕 + 짙은 녹색(공원) + 갈래마다 다른 포인트 색. 기관 로고·기관 색을 흉내 내지 않는다.
+   디자인 방향: 한국체육산업개발이 공개한 색상 규정(Blue RGB 10,42,112, Sky Blue 27,153,196, Orange 255,127,0)을 참고한 파랑 바탕의 포인트 색 + 갈래마다 다른 색. 비공식 서비스임은 계속 화면에 밝힌다.
    CSP가 style-src 'self'라 인라인 스타일을 쓸 수 없으므로 JS는 클래스·속성만 바꾼다.
    색 대비는 본문 4.5:1(WCAG AA) 이상을 맞췄다. 상태·갈래는 색뿐 아니라 글자·아이콘으로도 알려 준다. */
 
 :root {
   color-scheme: light dark;
-  --bg: #f6f3ea;
-  --surface: #fffdf8;
-  --surface-2: #efebdd;
-  --ink: #1d2a24;
-  --sub: #55625a;
-  --faint: #667169; /* 하단 안내용 더 옅은 회색(바탕 대비 4.5:1 이상, 테스트가 확인) */
-  --line: #ddd8c8;
-  --brand: #1f5f46;
+  --bg: #f4f7fb;
+  --surface: #ffffff;
+  --surface-2: #e8eef7;
+  --ink: #0f1b2d;
+  --sub: #4a5a70;
+  --faint: #5f6f86; /* 하단 안내용 더 옅은 색(바탕 대비 4.5:1 이상, 테스트가 확인) */
+  --line: #d3dde9;
+  --brand: #0a2a70;
   --brand-ink: #ffffff;
-  --brand-soft: #e0eee5;
-  --warn: #7a4a00;
-  --warn-bg: #fdefc9;
+  --brand-soft: #e2eaf8;
+  --warn: #8a4600;
+  --warn-bg: #fff0db;
   --err: #a3302a;
   --err-bg: #fbe4e1;
-  --shadow: 0 1px 2px rgb(29 42 36 / 6%), 0 10px 28px rgb(29 42 36 / 7%);
+  --shadow: 0 1px 2px rgb(10 42 112 / 7%), 0 10px 28px rgb(10 42 112 / 9%);
   --radius: 20px;
-  --lane-history: #96501a;
-  --lane-facility: #1b6a4f;
-  --lane-news: #225d9b;
+  --lane-history: #944c00;
+  --lane-facility: #0a6862;
+  --lane-news: #2a5db0;
   --lane-org: #694899;
   --lane-data: #ad3b30;
   --font: system-ui, -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif; /* 외부 글꼴 없이 시스템 글꼴만 */
@@ -35,24 +35,24 @@
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #0e1814;
-  --surface: #15221d;
-  --surface-2: #1c2d26;
-  --ink: #e8efe9;
-  --sub: #a2b1a7;
-  --faint: #869489;
-  --line: #28392f;
-  --brand: #62d1a2;
-  --brand-ink: #062419;
-  --brand-soft: #1b3a2d;
-  --warn: #f2c36b;
-  --warn-bg: #352b10;
+  --bg: #0a1220;
+  --surface: #111c30;
+  --surface-2: #18263d;
+  --ink: #e9eff8;
+  --sub: #a8b6cb;
+  --faint: #8d9db4;
+  --line: #243550;
+  --brand: #59b8e0;
+  --brand-ink: #04121f;
+  --brand-soft: #14304a;
+  --warn: #ffb15c;
+  --warn-bg: #3a2810;
   --err: #ff9d95;
   --err-bg: #3a1d1b;
   --shadow: 0 1px 2px rgb(0 0 0 / 30%), 0 10px 28px rgb(0 0 0 / 28%);
-  --lane-history: #f0aa6a;
-  --lane-facility: #72d6ab;
-  --lane-news: #82b9f2;
+  --lane-history: #ffb15c;
+  --lane-facility: #5fd0c8;
+  --lane-news: #86b4f2;
   --lane-org: #bba0f2;
   --lane-data: #f28f84;
 }
@@ -60,24 +60,24 @@
 /* 설정이 '자동'(data-theme 속성 없음)이면 기기의 어두운 화면 설정을 따른다. 위 블록과 값이 같아야 한다(테스트가 비교한다) */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #0e1814;
-    --surface: #15221d;
-    --surface-2: #1c2d26;
-    --ink: #e8efe9;
-    --sub: #a2b1a7;
-    --faint: #869489;
-    --line: #28392f;
-    --brand: #62d1a2;
-    --brand-ink: #062419;
-    --brand-soft: #1b3a2d;
-    --warn: #f2c36b;
-    --warn-bg: #352b10;
+    --bg: #0a1220;
+    --surface: #111c30;
+    --surface-2: #18263d;
+    --ink: #e9eff8;
+    --sub: #a8b6cb;
+    --faint: #8d9db4;
+    --line: #243550;
+    --brand: #59b8e0;
+    --brand-ink: #04121f;
+    --brand-soft: #14304a;
+    --warn: #ffb15c;
+    --warn-bg: #3a2810;
     --err: #ff9d95;
     --err-bg: #3a1d1b;
     --shadow: 0 1px 2px rgb(0 0 0 / 30%), 0 10px 28px rgb(0 0 0 / 28%);
-    --lane-history: #f0aa6a;
-    --lane-facility: #72d6ab;
-    --lane-news: #82b9f2;
+    --lane-history: #ffb15c;
+    --lane-facility: #5fd0c8;
+    --lane-news: #86b4f2;
     --lane-org: #bba0f2;
     --lane-data: #f28f84;
   }
