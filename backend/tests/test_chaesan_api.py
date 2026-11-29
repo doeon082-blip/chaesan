@@ -228,7 +228,7 @@ def test_page_is_served_with_self_only_csp() -> None:
     assert "frame-ancestors 'none'" in csp
     assert "http" not in csp  # 외부 주소를 허용하지 않는다
     assert r.headers["x-content-type-options"] == "nosniff"
-    assert r.headers["cache-control"] == "no-store"
+    assert r.headers["cache-control"] == "no-cache"  # 화면 파일은 ETag로 변경 여부만 확인(답 API만 no-store)
 
 
 def test_every_js_import_resolves_to_a_real_file() -> None:
