@@ -73,3 +73,9 @@
 .who-code { background: var(--line); color: var(--ink); }
 .how-sql { margin: 6px 0; padding: 8px 10px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; font-size: .8rem; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-all; }
 .how-foot { margin: 6px 0 0; font-size: .8rem; }
+
+/* 답 평가: 눈에 덜 띄게 작은 단추 */
+.feedback { margin-top: 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: .85rem; color: var(--sub); }
+.feedback-reasons { display: flex; flex-wrap: wrap; gap: 6px; }
+.feedback-reasons .follow-chip { font-size: .82rem; padding: 4px 10px; }
+.feedback-done { margin: 10px 0 0; font-size: .85rem; color: var(--sub); }
