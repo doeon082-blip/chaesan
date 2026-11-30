@@ -1,3 +1,4 @@
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -58,3 +59,17 @@ def test_non_numeric_content_length_is_400_not_500():
     c = TestClient(app, client=("192.0.2.9", 3333))
     r = c.post("/api/echo", content=b"{}", headers={"content-length": "abc", "content-type": "application/json"})
     assert r.status_code == 400
+
+
+def test_forwarded_for_is_trusted_only_when_enabled_and_only_its_last_entry(monkeypatch: pytest.MonkeyPatch) -> None:
+    from types import SimpleNamespace
+
+    from app.chaesan.local.ratelimit import client_ip
+
+    req = SimpleNamespace(client=SimpleNamespace(host="10.1.2.3"), headers={"x-forwarded-for": "6.6.6.6, 203.0.113.9"})
+    monkeypatch.delenv("TRUST_FORWARDED_FOR", raising=False)
+    assert client_ip(req) == "10.1.2.3"  # 꺼져 있으면 연결 상대(프록시)
+    monkeypatch.setenv("TRUST_FORWARDED_FOR", "on")
+    assert client_ip(req) == "203.0.113.9"  # 앞쪽 위조 항목은 무시, 마지막 항목만
+    bad = SimpleNamespace(client=SimpleNamespace(host="10.1.2.3"), headers={"x-forwarded-for": "not-an-ip"})
+    assert client_ip(bad) == "10.1.2.3"
