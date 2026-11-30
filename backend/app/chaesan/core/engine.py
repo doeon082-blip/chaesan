@@ -401,7 +401,8 @@ class Engine:
         vague = self._vague_monthly(q, when, ranking, top)
         if vague is not None:
             ctx.intent, ctx.plan_ok = "data", True
-            return AnswerCard("clarify", vague, corrections=notes)
+            computed = await self._vague_computed(q, when, top, notes, ctx)  # 되묻기 전에 코드가 계산한 값부터 준다
+            return computed if computed is not None else AnswerCard("clarify", vague, corrections=notes)
         if ctx.no_ai:
             return await self._ask_without_ai(q, today, when, ranking, notes, ctx)
         plan, evidence = await self._plan_and_run(q, today, when, ranking, ctx)
@@ -807,6 +808,102 @@ class Engine:
             return None
         ctx.rows_read += res.rows_read
         return obs
+
+    async def _vague_computed(
+        self, q: str, when: When | None, top: Card | None, notes: list[str], ctx: _Ctx
+    ) -> AnswerCard | None:
+        """막연한 주차 질문에도 기본 값만 주지 않고 코드가 계산한 값을 준다(AI 없음).
+        기간이 없으면 최근 달 값, 최근 12개월 평균, 다음 달 예측. 요일을 물으면 2025년 같은 요일의 시간대별 평소 값."""
+        if top is None:
+            return None
+        if when is not None and when.weekdays:
+            return await self._weekday_usual(q, when, notes, ctx)
+        spec = FORECAST_SPECS.get(top.id)
+        if spec is None:
+            return None
+        name, sql = spec.queries(q)[0]
+        try:
+            res = await self._db.query(sql)
+        except Exception as exc:
+            logger.warning("chaesan vague query failed: %s", type(exc).__name__)
+            return None
+        ctx.rows_read += res.rows_read
+        series = sorted(spec.parse(r) for r in res.rows)
+        if len(series) < 13:
+            return None
+        ly, lm, lv = series[-1]
+        avg = round(sum(v for _, _, v in series[-12:]) / 12)
+        nxt = (ly + (lm == 12), lm % 12 + 1)
+        result = forecast.forecast_months(series, [nxt])
+        text = (
+            f"가장 최근인 {ly}년 {lm}월 {name} {spec.noun}는 {round(lv):,}{spec.unit}였고, "
+            f"최근 12개월 평균은 한 달에 {avg:,}{spec.unit}이에요."
+        )
+        rows: list[dict[str, Any]] = [{"month": f"{ly}-{lm:02d}", "value": round(lv)}]
+        if result is not None:
+            p = result.points[0]
+            note = "" if result.reliable else " 지난 12개월을 맞혀 본 오차가 커서 참고용이에요."
+            text += (
+                f" 다음 달({p.year}년 {p.month}월)은 약 {p.value:,}{spec.unit}"
+                f"(대략 {p.low:,}~{p.high:,}{spec.unit})으로 예측돼요.{note}"
+            )
+            rows.append({"month": f"{p.year}-{p.month:02d}(예측)", "value": p.value})
+        text += " 보고 싶은 달을 알려 주시면 그 달 값을 바로 알려 드려요."
+        ctx.live = True  # 질문마다 계산한 값이라 캐시하지 않는다
+        card = AnswerCard(
+            "answered", text, "table", rows,
+            sources=[{"id": top.id, "name": top.name, "period": f"{top.period_start}~{top.period_end}", "url": top.portal_url}],
+            badges=["코드가 계산한 값(예측 포함)"], corrections=notes, column_labels={"month": "월", "value": spec.noun},
+        )  # fmt: skip
+        card.how = {
+            "datasets": [top.name],
+            "kind": "usual",
+            "found": len(rows),
+            "ai_wrote": False,
+            "numbers_ok": True,
+            "ai_calls": 0,
+        }
+        return card
+
+    async def _weekday_usual(self, q: str, when: When, notes: list[str], ctx: _Ctx) -> AnswerCard | None:
+        """요일을 물은 월 단위 자료 질문: 월 단위에는 요일이 없어 2025년 연계 데이터의 같은 요일 평소 값을 보여 준다."""
+        c = self._catalog.cards.get("15164822")
+        obs = await self._load_obs(ctx) if c is not None else None
+        if c is None or obs is None:
+            return None
+        metric: pattern.Metric = "visitors" if re.search(r"사람|방문|이용객", q) else "parked"
+        label, unit = ("올림픽공원 방문객", "명") if metric == "visitors" else ("올림픽공원 주차 대수", "대")
+        parts: list[str] = []
+        rows: list[dict[str, Any]] = []
+        for wd in sorted(when.weekdays or ())[:2]:
+            peaks = pattern.peak_hours(obs, wd, metric)
+            if peaks:
+                top_text = ", ".join(f"{h}시 {t.median:,}{unit}" for h, t in peaks)
+                parts.append(f"{'월화수목금토일'[wd]}요일에는 {top_text} 순으로 많은 편이에요.")
+                rows += [{"weekday": "월화수목금토일"[wd], "hour": h, "median": t.median} for h, t in peaks]
+        if not parts:
+            return None
+        text = (
+            f"{label}은 "
+            + " ".join(parts)
+            + " 월 단위 자료에는 요일이 없어서 2025년 시간별 기록으로 계산한 평소 값이고, 행사와 날씨는 반영하지 못해요."
+        )
+        ctx.live = True
+        card = AnswerCard(
+            "answered", text, "table", rows,
+            sources=[{"id": c.id, "name": c.name, "period": None, "url": c.portal_url}],
+            badges=["평소 값: 지난 기록으로 계산, 예보 아님"], corrections=notes,
+            column_labels={"weekday": "요일", "hour": "시각", "median": "평소 값(중앙값)"},
+        )  # fmt: skip
+        card.how = {
+            "datasets": [c.name],
+            "kind": "usual",
+            "found": len(rows),
+            "ai_wrote": False,
+            "numbers_ok": True,
+            "ai_calls": 0,
+        }
+        return card
 
     @staticmethod
     def _vague_monthly(q: str, when: When | None, ranking: Any, top: Card | None) -> str | None:
