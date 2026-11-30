@@ -86,6 +86,9 @@ SOURCES: Final[tuple[Source, ...]] = (
         "15090257", "t_15090257", "title", None, "COALESCE(major, '') || ' ' || COALESCE(minor, '')", "reg_date", "url", False
     ),
     Source("15090260", "t_15090260", "title", None, "dept", "reg_date", None, False),
+    # 문화공공데이터광장 메타 API 2종(공지사항, 공연정보): 날짜는 가져온 시각이라 문서 날짜로 쓰지 않는다(doc_date 없음).
+    Source("15100882", "t_15100882", "title", "content", "category", None, None, True),
+    Source("3037877", "t_3037877", "title", "content", "COALESCE(genre, '') || ' ' || COALESCE(venue, '')", None, None, True),
 )
 
 
