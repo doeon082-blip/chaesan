@@ -113,3 +113,27 @@ def test_engine_answers_a_week_ahead_with_code_only_and_hands_over_otherwise() -
     assert card.meta["llm_calls"] == 0 and card.how["kind"] == "live"
     down = _run(_engine(FakeMid(None)).ask(q))
     assert down.status == "info" and down.answer == external.MSG_EXTERNAL_DOWN
+
+
+def test_weekend_weather_joins_each_day_and_late_night_today_has_a_clear_message() -> None:
+    from app.chaesan.core.ports import WeatherHour
+
+    today = date(2026, 11, 28)  # 토요일
+    sat, sun = today + timedelta(days=7), today + timedelta(days=8)
+    mid = FakeMid([MidDay(sat, 1, 5, 30, "맑음"), MidDay(sun, 0, 4, 60, "흐리고 비")])
+    card = _run(_engine(mid).ask("다음 주 토요일 날씨는?"))
+    assert card.status == "answered" and "1도에서 5도" in card.answer and card.meta["llm_calls"] == 0
+
+    class Hours:
+        async def forecast(self, now: datetime) -> list[WeatherHour]:
+            t = today + timedelta(days=1)
+            return [WeatherHour(t, 9, 1, 10, 0), WeatherHour(t, 15, 6, 30, 0)]
+
+    e = Engine(
+        db=NoDB(), llm=FakeLLM(UNKNOWN), clock=Clock(), catalog=Catalog({}, {}), vocab=Vocab({}, {}),
+        weather_source=Hours(), mid_source=mid,
+    )  # fmt: skip
+    weekend = _run(e.ask("이번 주말 날씨 알려줘"))
+    assert weekend.status == "answered" and len(weekend.evidence_rows) >= 1
+    late = _run(e.ask("오늘 비 와?"))  # 가짜 예보에 오늘 시간대가 없다
+    assert late.status == "info" and "남은 시간대" in late.answer
