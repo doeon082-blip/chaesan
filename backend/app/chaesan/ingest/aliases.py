@@ -76,13 +76,17 @@ def build_vocab(con: sqlite3.Connection) -> list[dict[str, object]]:
     return [{"w": w, "n": count[w], "src": sorted(src[w])} for w in sorted(count, key=lambda x: (-count[x], x))]
 
 
+# 문화공공데이터광장에서 받은 글(공지사항, 공연정보)은 서식 찌꺼기와 오탈자가 많아
+# '정상 낱말' 보호에서 뺀다(오타 보정이 약해지지 않게).
+KNOWN_EXCLUDE_SOURCES: Final = frozenset({"15100882", "3037877"})
 KNOWN_MIN_COUNT: Final = 2  # 문서에 이 횟수 이상 나온 낱말만 '정상'으로 보호한다(한 번뿐인 낱말은 데이터 속 오탈자일 수 있다)
 
 
 def build_known(con: sqlite3.Connection, exclude: set[str], min_count: int = KNOWN_MIN_COUNT) -> list[str]:
     """문서(docs)의 제목·본문에 min_count번 이상 나오는 3글자 이상 한글 낱말. 어휘에 이미 있는 것은 뺀다."""
     count: dict[str, int] = defaultdict(int)
-    for title, body in con.execute("SELECT title, body FROM docs"):
+    skip = ",".join(f"'{i}'" for i in sorted(KNOWN_EXCLUDE_SOURCES))
+    for title, body in con.execute(f"SELECT title, body FROM docs WHERE source_id NOT IN ({skip})"):
         for w in hangul_words(f"{title} {body or ''}"):
             if len(w) >= 3:
                 count[w] += 1
