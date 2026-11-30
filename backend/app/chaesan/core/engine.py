@@ -142,6 +142,7 @@ _QUANTITY: Final = re.compile(r"대수|이용자|이용객|몇\s*(?:명|대)|얼
 _MONTHLY_CARDS: Final = frozenset({"15131671", "15133891"})  # 월 단위 기록 자료(월별 주차, 테니스장)
 # 이 낱말이 든 질문은 AI의 일반 상식이 아니라 데이터로만 답한다(잡담 모드로 보내지 않는다)
 _PLACE_WORDS: Final = ("사람많", "붐비", "붐벼", "혼잡", "한산", "주말", "평일", "주차", "입장", "방문", "이용", "날씨")
+_CROWD_Q: Final = re.compile(r"사람|방문객|붐비|붐벼|혼잡|주차")
 CLIMATE_SQL: Final = "SELECT temp_c FROM t_15164822 WHERE temp_c IS NOT NULL AND substr(obs_date, 6, 5) IN (?, ?, ?, ?, ?, ?, ?)"
 FORECAST_BADGE: Final = "예측값: 과거 기록으로 계산"
 LIVE_BADGE: Final = "공개 API 값: 저장하지 않음"
@@ -398,6 +399,13 @@ class Engine:
             await self._record(now, "planned_api", "unknown", ranking, q, [])
             return AnswerCard("planned", MSG_FUTURE, corrections=notes)
 
+        if when is not None and when.weekdays and ranking.fallback and _CROWD_Q.search(q):
+            usual_wd = await self._weekday_usual(
+                q, when, notes, ctx
+            )  # 어느 자료인지 안 잡힌 '주말에 사람 많아?'도 평소 값으로 답한다
+            if usual_wd is not None:
+                ctx.intent, ctx.plan_ok = "data", True
+                return usual_wd
         vague = self._vague_monthly(q, when, ranking, top)
         if vague is not None:
             ctx.intent, ctx.plan_ok = "data", True
