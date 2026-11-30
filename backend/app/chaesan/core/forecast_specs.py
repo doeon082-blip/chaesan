@@ -22,6 +22,7 @@ class ForecastSpec:
     group_column: str | None  # 결과 표에서 구분을 나타내는 열 이름(없으면 None)
     queries: Callable[[str], list[tuple[str, str]]]  # 질문 -> [(구분 이름, 고정 SQL)]
     parse: Callable[[Mapping[str, Any]], Series]
+    fill_zero: bool = False  # 건수 자료: 기록이 없는 달은 0건으로 채운다(빠진 달이 있으면 예측하지 않기 때문)
 
 
 # 질문 글자가 SQL에 들어가지 않도록 완성된 문장을 고정 값으로 둔다(질문에서는 어느 것을 쓸지만 고른다).
@@ -54,11 +55,45 @@ def _parse_tennis(row: Mapping[str, Any]) -> Series:
     return int(date_text[:4]), int(date_text[5:7]), float(row["users"])
 
 
+# 건수 자료: 마지막 달은 일부 날짜만 있을 수 있어 빼고(마지막 기록이 있는 달 이전까지) 달마다 건수를 센다
+_PRESS_SQL: Final = (
+    "SELECT substr(release_date, 1, 7) AS ym, COUNT(*) AS n FROM t_15137824 "
+    "WHERE substr(release_date, 1, 7) < (SELECT substr(MAX(release_date), 1, 7) FROM t_15137824) GROUP BY ym ORDER BY ym"
+)
+_MEDIA_SQL: Final = (
+    "SELECT substr(report_date, 1, 7) AS ym, COUNT(*) AS n FROM t_15137825 "
+    "WHERE substr(report_date, 1, 7) < (SELECT substr(MAX(report_date), 1, 7) FROM t_15137825) GROUP BY ym ORDER BY ym"
+)
+
+
+def _parse_count(row: Mapping[str, Any]) -> Series:
+    ym = str(row["ym"])  # 2026-02
+    return int(ym[:4]), int(ym[5:7]), float(row["n"])
+
+
 FORECAST_SPECS: Final[dict[str, ForecastSpec]] = {
     "15131671": ForecastSpec(
         "주차 대수", "대", "2023년부터 2025년까지의 월별 주차 기록", "lot", _parking_queries, _parse_parking
     ),
     "15133891": ForecastSpec(
         "이용자 수", "명", "2021년부터 2025년까지의 월별 이용 기록", "member_type", _tennis_queries, _parse_tennis
+    ),
+    "15137824": ForecastSpec(
+        "배포 건수",
+        "건",
+        "2014년부터 2026년 2월까지의 월별 보도자료 배포 기록",
+        None,
+        lambda q: [("보도자료", _PRESS_SQL)],
+        _parse_count,
+        True,
+    ),
+    "15137825": ForecastSpec(
+        "보도 건수",
+        "건",
+        "2014년부터 2025년 9월까지의 월별 언론 보도 기록",
+        None,
+        lambda q: [("언론", _MEDIA_SQL)],
+        _parse_count,
+        True,
     ),
 }
