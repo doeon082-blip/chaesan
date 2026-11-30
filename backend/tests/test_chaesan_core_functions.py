@@ -533,8 +533,8 @@ def test_explain_prompt_keeps_sources_and_filler_out_of_the_sentences() -> None:
     """출처는 화면이 글 끝에 따로 붙인다: 문장에는 '자료에 따르면' 같은 말과 안내 문장으로 글을 늘리지 않게 한다."""
     from app.chaesan.core.answer import build_explain_prompt
 
-    for kind in ("documents", "table"):
-        text = build_explain_prompt("q", ["1) a=1"], [], evidence_kind=kind)[2]
+    for _ in ("documents", "table"):  # 출처 문구는 근거 종류와 상관없이 같다
+        text = build_explain_prompt("q", ["1) a=1"], [])[2]
         assert "자료에 따르면" in text and "늘리지 않는다" in text  # 금지 지시로 들어 있다
         assert "아래 표에서 볼 수 있어요' 같은 안내 문장은 쓰지 않는다" in text
         assert "출처는 화면이 글 끝에 따로 붙인다" in text
