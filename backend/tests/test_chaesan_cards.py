@@ -56,7 +56,7 @@ def _q(db_path: Path, sql: str) -> list[tuple[Any, ...]]:
 @needs_data
 def test_card_counts_and_groups(cards: dict[str, dict[str, Any]]) -> None:
     loaded = [c for c in cards.values() if c["loaded"]]
-    assert len(loaded) == 32 and {c["id"] for c in loaded} == set(META) | {"history"}  # 파일 31 + 연혁
+    assert len(loaded) == 34 and {c["id"] for c in loaded} == set(META) | {"history"}  # 파일 33 + 연혁
     assert all(c["kind"] == "api" for c in cards.values() if not c["loaded"])
     assert 8 <= len(GROUPS) <= 10
     for gid, g in GROUPS.items():
@@ -77,7 +77,9 @@ def test_tiers_follow_the_criteria_table(cards: dict[str, dict[str, Any]]) -> No
 @needs_data
 def test_unconnected_api_cards_have_no_invented_facts(cards: dict[str, dict[str, Any]]) -> None:
     api = [c for c in cards.values() if not c["loaded"]]
-    assert len(api) == 27  # 개방목록에 있는 오픈API 항목 수. 기획서의 28종 중 1종은 목록에 없다(이름 미확인)
+    assert (
+        len(api) == 25
+    )  # 개방목록의 오픈API 27개 중 적재한 2개(공지사항, 공연정보)를 뺀 수. 기획서의 28종 중 1종은 목록에 없다(이름 미확인)
     for c in api:
         assert c["table"] is None and c["rows"] is None and c["period"] is None and c["last_data_date"] is None
         assert "연결" in c["caveats"][0]
@@ -87,7 +89,7 @@ def test_unconnected_api_cards_have_no_invented_facts(cards: dict[str, dict[str,
 def test_catalog_loads_written_cards(cards: dict[str, dict[str, Any]], tmp_path: Path) -> None:
     write_cards(list(cards.values()), tmp_path)
     cat = load_catalog(tmp_path)
-    assert len(cat.cards) == 59 and len(list(cat.loaded())) == 32
+    assert len(cat.cards) == 59 and len(list(cat.loaded())) == 34
     assert cat.get("15138735").tables == ("s_parking_hourly",)  # 서비스에서는 큰 원본 대신 집계 표
     assert cat.get("15101610").tables == ("t_15101610",)
     assert all(len(cat.in_group(g)) >= 1 for g in cat.groups)
