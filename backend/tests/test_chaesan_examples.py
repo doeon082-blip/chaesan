@@ -53,6 +53,8 @@ def test_every_response_is_the_engine_shape_without_internal_details() -> None:
         "corrections",
         "suggestions",
         "column_labels",
+        "parts",
+        "how",
         "unsupported_numbers",
         "notice",
         "meta",
