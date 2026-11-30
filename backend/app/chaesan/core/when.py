@@ -101,6 +101,10 @@ def _period(msg: str, today: date, data_range: tuple[date, date] | None, prefer:
         y, mo = int(m.group(1)), int(m.group(2))
         return _span(y, mo, m.group(3), f"{y}년 {mo}월")
     monday = today - timedelta(days=today.weekday())
+    wk = re.search(r"(이번|다음|담)\s*주\s*([월화수목금토일])요일", msg)
+    if wk:  # '다음 주 토요일'처럼 그 주의 하루
+        d = monday + timedelta(days=7 * (wk.group(1) != "이번") + _DAY_NAMES[wk.group(2)])
+        return When(d, d, f"{wk.group(1)} 주 {wk.group(2)}요일({d.month}월 {d.day}일)")
     if re.search(r"이번\s*주말", msg):  # '주말' 조건보다 먼저: 이번 주의 토·일 날짜
         sat = monday + timedelta(days=5)
         return When(sat, sat + timedelta(days=1), f"이번 주말({sat:%m/%d}~)", weekdays=_WEEKEND)
