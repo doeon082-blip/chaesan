@@ -20,7 +20,7 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Any, Final, Literal
 
-from app.chaesan.core import chat, demand, external, forecast, guard, josa, keywords, live, smalltalk
+from app.chaesan.core import chat, demand, external, forecast, guard, josa, keywords, live, pattern, smalltalk
 from app.chaesan.core.answer import (
     ANSWER_SCHEMA,
     NO_BODY_BADGE,
@@ -69,7 +69,18 @@ from app.chaesan.core.planner import (
     rank_cards,
     schema_lines,
 )
-from app.chaesan.core.ports import DB, LLM, Clock, DemandSink, Holiday, HolidaySource, LiveSource, LLMError, WeatherSource
+from app.chaesan.core.ports import (
+    DB,
+    LLM,
+    Clock,
+    DemandSink,
+    Holiday,
+    HolidaySource,
+    LiveSource,
+    LLMError,
+    MidSource,
+    WeatherSource,
+)
 from app.chaesan.core.search import Hit, SearchResult, boosted_sources, list_docs_in_period, search_docs, squash_text
 from app.chaesan.core.sql_guard import SqlRejected, validate_sql
 from app.chaesan.core.sql_rules import forbidden_aggregate
@@ -238,8 +249,10 @@ class Engine:
         live_source: LiveSource | None = None,
         holiday_source: HolidaySource | None = None,
         weather_source: WeatherSource | None = None,
+        mid_source: MidSource | None = None,
     ) -> None:
         self._live, self._holidays, self._weather = live_source, holiday_source, weather_source
+        self._mid = mid_source
         self._db, self._llm, self._clock, self._catalog, self._sink = db, llm, clock, catalog, sink
         self._corrector = corrector or Corrector(vocab)
         self._weights = {c.id: c.weight for c in catalog.cards.values()}
@@ -365,6 +378,9 @@ class Engine:
         when = parse_when(q, today, data_range, prefer)
         if when is not None and when.conflict:
             return AnswerCard("clarify", MSG_CONFLICT, corrections=notes)
+        usual = await self._pattern_answer(q, today, when, notes, ctx)
+        if usual is not None:
+            return usual
         predicted = await self._forecast_answer(q, today, when, None if ranking.fallback else top, notes, ctx)
         if predicted is not None:
             return predicted
@@ -599,6 +615,20 @@ class Engine:
         day = today if when is None or when.start is None else when.start
         if when is not None and (when.end != when.start or when.weekdays):
             return None  # 하루가 아닌 기간은 예보 질문으로 보지 않는다(원래 흐름)
+        if self._mid is not None and external.mid_days_ok(day, today):
+            mid = await self._mid.days(now)
+            found = external.mid_summary(day, mid) if mid is not None else None
+            if found is None:
+                ctx.live, ctx.intent, ctx.plan_ok = True, "data", True
+                return AnswerCard("info", external.MSG_EXTERNAL_DOWN, corrections=notes)
+            labels = {
+                "date": "날짜",
+                "temp_min": "최저 기온(도)",
+                "temp_max": "최고 기온(도)",
+                "rain_chance": "강수확률(%)",
+                "sky": "날씨",
+            }
+            return self._external_card(found[0], list(found[1]), labels, external.SOURCE_MID, notes, ctx)
         if not external.weather_days_ok(day, today):
             ctx.live, ctx.intent, ctx.plan_ok = True, "data", True
             return AnswerCard(
@@ -634,6 +664,55 @@ class Engine:
             "datasets": [live.SOURCE_NAME],
             "kind": "live",
             "found": 1,
+            "ai_wrote": False,
+            "numbers_ok": True,
+            "ai_calls": 0,
+        }
+        return card
+
+    async def _pattern_answer(self, q: str, today: date, when: When | None, notes: list[str], ctx: _Ctx) -> AnswerCard | None:
+        """미래 하루의 방문객, 주차를 '예상'하라는 질문: 2025년 같은 요일, 시간대의 평소 값을 코드가 말한다(예보 아님, AI 없음).
+        기록이 모자라거나 하루가 아니면 None으로 원래 흐름(연결 예정 안내)으로 간다."""
+        if when is None or when.start is None or when.start != when.end or when.start <= today:
+            return None
+        if not pattern.is_pattern_question(q) or self._catalog.cards.get("15164822") is None:
+            return None
+        sql = "SELECT obs_date, obs_hour, parked, visitors, temp_c FROM t_15164822 ORDER BY obs_date, obs_hour"
+        try:
+            res = await self._db.query(sql)  # 고정 SQL(질문 글자가 들어가지 않는다)
+            obs = [
+                pattern.Obs(date.fromisoformat(str(r["obs_date"])), int(r["obs_hour"]), r["parked"], r["visitors"], r["temp_c"])
+                for r in res.rows
+            ]
+        except Exception as exc:
+            logger.warning("chaesan pattern query failed: %s", type(exc).__name__)
+            return None
+        ctx.rows_read += res.rows_read
+        metric: pattern.Metric = "parked" if re.search(r"주차|차량|차\s*가?\s*몇", q) else "visitors"
+        label, unit = ("올림픽공원 주차 대수", "대") if metric == "parked" else ("올림픽공원 방문객", "명")
+        weekday, hour = when.start.weekday(), pattern.hour_in(q)
+        found = pattern.typical(obs, weekday, hour, metric) if hour is not None else None
+        peaks = pattern.peak_hours(obs, weekday, metric) if hour is None else []
+        text = pattern.pattern_sentence(when.start, label, unit, hour, found, peaks, pattern.leave_one_out_error(obs, metric))
+        if not text:
+            return None
+        rows: list[dict[str, Any]] = (
+            [{"hour": hour, "low": found.low, "median": found.median, "high": found.high}]
+            if found is not None and hour is not None
+            else [{"hour": h, "low": t.low, "median": t.median, "high": t.high} for h, t in peaks]
+        )
+        c = self._catalog.cards["15164822"]
+        ctx.live, ctx.intent, ctx.plan_ok = True, "data", True  # 오늘의 값이 아니라 날짜에 따라 달라지므로 캐시하지 않는다
+        card = AnswerCard(
+            "answered", text, "table", rows,
+            sources=[{"id": c.id, "name": c.name, "period": None, "url": c.portal_url}],
+            badges=["평소 값: 지난 기록으로 계산, 예보 아님"], corrections=notes,
+            column_labels={"hour": "시각", "low": "아래 사분위", "median": "평소 값(중앙값)", "high": "위 사분위"},
+        )  # fmt: skip
+        card.how = {
+            "datasets": [c.name],
+            "kind": "usual",
+            "found": len(rows),
             "ai_wrote": False,
             "numbers_ok": True,
             "ai_calls": 0,
