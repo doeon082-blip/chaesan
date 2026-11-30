@@ -66,6 +66,18 @@
       <li><b>숫자는 코드가 확인해요</b><span>AI가 쓴 숫자를 자료와 대조해요</span></li>
       <li><b>질문은 저장하지 않아요</b><span>대화는 이 화면에만 남아요</span></li>
     </ul>
+    <details class="diff">
+      <summary>일반 챗봇과 뭐가 달라요?</summary>
+      <div class="diff-grid" role="table" aria-label="일반 챗봇과 채산 비교">
+        <div class="diff-head" role="row"><span role="columnheader"></span><span role="columnheader">일반 챗봇</span><span role="columnheader">채산</span></div>
+        <div role="row"><span role="rowheader">답의 근거</span><span role="cell">AI가 학습한 기억</span><span role="cell">한체산 공개 데이터를 실제로 조회</span></div>
+        <div role="row"><span role="rowheader">숫자</span><span role="cell">그럴듯하게 지어낼 수 있어요</span><span role="cell">코드가 근거와 대조, 안 맞으면 뺌</span></div>
+        <div role="row"><span role="rowheader">출처</span><span role="cell">대개 없어요</span><span role="cell">데이터 이름, 기간, 원문 링크</span></div>
+        <div role="row"><span role="rowheader">모르는 질문</span><span role="cell">아는 척 답하기도 해요</span><span role="cell">"모른다"고 말해요</span></div>
+        <div role="row"><span role="rowheader">AI가 하는 일</span><span role="cell">전부</span><span role="cell">질문 이해, 자료 고르기, 조회문 작성, 쉬운 설명</span></div>
+      </div>
+      <p class="diff-note">채산에서 AI는 사람이 자료를 찾아 읽고 설명해 주는 일을 대신해요. 사실은 자료가, 계산과 검사는 코드가 맡아서 AI가 틀려도 답이 틀리지 않게 해요. 답마다 "이 답은 이렇게 만들었어요"에서 확인할 수 있어요.</p>
+    </details>
     <p class="send-note">질문은 답을 만드는 동안 AI 서비스(Cloudflare Workers AI, 해외 서버 포함)로 전송돼요. 이름이나 연락처 같은 개인정보는 입력하지 마세요. <a href="privacy.html">자세한 안내</a></p>
   </section>
 
