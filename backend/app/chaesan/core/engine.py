@@ -1104,12 +1104,17 @@ class Engine:
         AI 호출은 늘지 않는다(설명 1회만 남는다). 조건에 안 맞으면 None: 근거 없는 질문에 억지 답을 만들지 않는다."""
         cands = {c.card.id: c.card for c in ranking.candidates}
         sources = [c.card.id for c in ranking.candidates if c.direct and c.card.id in DOC_SOURCES]
-        if not sources:
-            return None
+        broad = not sources
+        if broad:
+            # 데이터 이름이 안 나온 일상 질문('주차 요금은?')도 모든 문서 출처에서 검색어를 모두 맞춘 문서가 있으면 답한다
+            sources = [i for i in DOC_SOURCES if i in self._catalog.cards]
+            cands = {**{i: self._catalog.cards[i] for i in sources}, **cands}
+            if not sources:
+                return None
         names = [t for c in ranking.candidates if c.direct and c.card.id in DOC_SOURCES for t in name_terms(c.card)]
         terms = keywords.content_terms(q, [squash_text(n) for n in names] + [squash_text(g) for g in GENERIC])
         if not terms:
-            return await self._doc_list_fallback(q, when, sources, plan, cands, ctx)
+            return None if broad else await self._doc_list_fallback(q, when, sources, plan, cands, ctx)
         intent = plan.intent if plan.intent in INTENTS and plan.intent != "unknown" else "org"
         guess = Plan(intent, True, tuple(sources), "", tuple(terms))
         try:
@@ -1122,7 +1127,7 @@ class Engine:
         words = {squash_text(w) for w in terms if not any(ch.isdigit() for ch in w)}
         if ev.kind == "none" or not words or not any(words <= set(h.matched_terms) for h in ev.hits):
             # 검색어로는 못 찾았지만 날짜 조건('가장 최근', '2020년 12월')이 있으면 그 조건만으로 목록을 뽑아 본다
-            return await self._doc_list_fallback(q, when, sources, guess, cands, ctx)
+            return None if broad else await self._doc_list_fallback(q, when, sources, guess, cands, ctx)
         ev.hits = [h for h in ev.hits if words <= set(h.matched_terms)]  # 근거로는 글자 검색어를 모두 맞춘 문서만 쓴다
         return guess, ev
 
@@ -1248,6 +1253,16 @@ class Engine:
                     },
                     {"first": ev.first_date, "last": ev.last_date},
                     {"forecast_numbers": [str(n) for n in ev.extra_numbers]},
+                    # 소수 값(평균 3703.4)은 화면에서 반올림해 말하는 것이 자연스러워서 정수와 소수 한 자리 반올림도 허용한다
+                    {
+                        "rounded": [
+                            str(round(v, d))
+                            for r in ev.rows
+                            for v in r.values()
+                            if isinstance(v, float) and not isinstance(v, bool)
+                            for d in (0, 1)
+                        ]
+                    },
                     {"periods": [f"{c.period_start}~{c.period_end}" for c in ev.cards]},
                     {"when": [str(when.start), str(when.end)] if when and when.start else []},
                     {"summary": [str(n) for n in summarize_table(ev.rows, capped=len(ev.rows) >= SQL_ROW_LIMIT)[1]]},
