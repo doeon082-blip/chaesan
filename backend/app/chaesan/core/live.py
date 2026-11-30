@@ -11,6 +11,8 @@ import re
 from typing import Final
 
 _NOW: Final = re.compile(r"(?:지금|현재|실시간|방금|이 시각)(?!\s*까지)")
+# '오늘 주차해도 돼?'처럼 가능 여부를 묻는 말은 '오늘'도 지금으로 읽는다(자리, 가능, 해도 같은 말이 함께 있을 때만)
+_TODAY_CAN: Final = re.compile(r"오늘.*(?:주차\s*(?:해도|가능|할\s*수|돼|되나|될까)|자리|여유|빌까|빈\s*곳)")
 _PARKING: Final = re.compile(r"주차")
 _ASK: Final = re.compile(r"몇\s*대|대수|얼마|많|붐비|붐벼|혼잡|꽉|가득|만차|현황|상황|차\s*있")
 _NOT_NOW: Final = re.compile(r"(?:19|20)\d{2}\s*년|\d{1,2}\s*월|내일|모레|다음|작년|지난|어제|올해|내년|예측")
@@ -23,12 +25,19 @@ SOURCE_URL: Final = "https://www.data.go.kr/data/15168686/openapi.do"
 
 def is_live_parking_question(text: str) -> bool:
     """지금 주차 대수나 혼잡을 묻는 질문인가. 과거나 미래 표현이 있으면 아니다."""
-    return bool(_NOW.search(text) and _PARKING.search(text) and _ASK.search(text) and not _NOT_NOW.search(text))
+    if _NOT_NOW.search(text) or not _PARKING.search(text):
+        return False
+    return bool(
+        (_NOW.search(text) and _ASK.search(text))
+        or _TODAY_CAN.search(text)
+        or (_NOW.search(text) and re.search(r"해도|가능|자리|여유|돼\??$", text))
+    )
 
 
 def live_parking_answer(parked: int, hhmm: str) -> str:
     """공개 API 값을 그대로 전하는 문장. 혼잡 여부는 판단하지 않는다(기준이 되는 자료가 없다)."""
     return (
         f"{hhmm} 기준으로 공개 실시간 주차현황이 알려 준 올림픽공원 주차 대수는 {parked:,}대예요(동2문, 남2문, 북2문 구역 합계). "
-        "붐비는 정도는 판단하지 않았어요. 장기 주차는 출차 기록이 없어서 실제와 다를 수 있어요."
+        "붐비는 정도나 주차할 수 있는지는 판단하지 않았어요(전체 주차 면 수를 알려 주는 자료가 없어요). "
+        "장기 주차는 출차 기록이 없어서 실제와 다를 수 있어요."
     )
