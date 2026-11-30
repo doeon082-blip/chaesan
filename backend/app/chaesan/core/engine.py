@@ -16,11 +16,11 @@ import re
 import time
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass, field
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Any, Final, Literal
 
-from app.chaesan.core import chat, demand, forecast, guard, josa, keywords, live, smalltalk
+from app.chaesan.core import chat, demand, external, forecast, guard, josa, keywords, live, smalltalk
 from app.chaesan.core.answer import (
     ANSWER_SCHEMA,
     NO_BODY_BADGE,
@@ -69,7 +69,7 @@ from app.chaesan.core.planner import (
     rank_cards,
     schema_lines,
 )
-from app.chaesan.core.ports import DB, LLM, Clock, DemandSink, LiveSource, LLMError
+from app.chaesan.core.ports import DB, LLM, Clock, DemandSink, Holiday, HolidaySource, LiveSource, LLMError, WeatherSource
 from app.chaesan.core.search import Hit, SearchResult, boosted_sources, list_docs_in_period, search_docs, squash_text
 from app.chaesan.core.sql_guard import SqlRejected, validate_sql
 from app.chaesan.core.when import Prefer, When, parse_when
@@ -122,7 +122,7 @@ def unknown_card(ranking: Ranking | None, notes: list[str], text: str | None = N
 
 NO_AI_BADGE: Final = "AI 없이 찾은 결과"
 FORECAST_BADGE: Final = "예측값: 과거 기록으로 계산"
-LIVE_BADGE: Final = "실시간 값: 저장하지 않음"
+LIVE_BADGE: Final = "공개 API 값: 저장하지 않음"
 MSG_FUTURE: Final = (
     "내일이나 모레처럼 앞으로의 날짜는 예보 자료가 있어야 알려 드릴 수 있는데, 아직 연결하지 못했어요. "
     "대신 지난 기록으로는 답해 드릴 수 있어요(연결 예정으로 기록해 둘게요)."
@@ -235,8 +235,10 @@ class Engine:
         sink: DemandSink | None = None,
         corrector: Corrector | None = None,
         live_source: LiveSource | None = None,
+        holiday_source: HolidaySource | None = None,
+        weather_source: WeatherSource | None = None,
     ) -> None:
-        self._live = live_source
+        self._live, self._holidays, self._weather = live_source, holiday_source, weather_source
         self._db, self._llm, self._clock, self._catalog, self._sink = db, llm, clock, catalog, sink
         self._corrector = corrector or Corrector(vocab)
         self._weights = {c.id: c.weight for c in catalog.cards.values()}
@@ -342,6 +344,9 @@ class Engine:
         q = fixed.text
         if self._live is not None and live.is_live_parking_question(q):
             return await self._live_parking(now, notes, ctx)
+        outside = await self._external_answer(q, today, now, notes, ctx)
+        if outside is not None:
+            return outside
         ranking = rank_cards(q, self._catalog)
 
         if ranking.planned and not any(c.direct for c in ranking.candidates):
@@ -540,6 +545,69 @@ class Engine:
             return None
         ctx.ai_written = True
         return AnswerCard("chat", reply, corrections=notes)  # 이어 물을 질문은 화면의 이어서 물어볼 질문 줄이 보여 준다
+
+    async def _external_answer(self, q: str, today: date, now: datetime, notes: list[str], ctx: _Ctx) -> AnswerCard | None:
+        """공휴일과 날씨 질문: 공공데이터포털 값을 코드가 그대로 전한다(AI 없음, 값은 저장하지 않음). 해당 없으면 None."""
+        if self._holidays is not None and external.is_holiday_question(q):
+            return await self._holiday_card(q, today, notes, ctx)
+        if self._weather is not None and external.is_weather_question(q):
+            return await self._weather_card(q, today, now, notes, ctx)
+        return None
+
+    @staticmethod
+    def _external_card(
+        text: str, rows: list[dict[str, Any]], labels: dict[str, str], source: dict[str, Any], notes: list[str], ctx: _Ctx
+    ) -> AnswerCard:
+        ctx.live, ctx.intent, ctx.plan_ok = True, "data", True
+        card = AnswerCard(
+            "answered", text, "table", rows, sources=[dict(source)], badges=[LIVE_BADGE], corrections=notes, column_labels=labels
+        )
+        card.how = {"datasets": [source["name"]], "kind": "live", "found": len(rows), "ai_wrote": False, "numbers_ok": True}
+        card.how["ai_calls"] = 0
+        return card
+
+    async def _holiday_card(self, q: str, today: date, notes: list[str], ctx: _Ctx) -> AnswerCard:
+        when = parse_when(q, today, None, "future")  # 연도 없는 '12월'은 앞으로 올 12월
+        if when is None or when.start is None or when.end is None:
+            start, end = today.replace(day=1), today.replace(day=1)  # 날짜 말이 없으면 이번 달
+            end = date(end.year + (end.month == 12), end.month % 12 + 1, 1) - timedelta(days=1)
+        elif "올해" in q or "금년" in q:
+            start, end = date(today.year, 1, 1), date(today.year, 12, 31)
+        else:
+            start, end = when.start, when.end
+        found: list[Holiday] = []
+        cur, last = date(start.year, start.month, 1), date(end.year, end.month, 1)
+        for _ in range(12):  # 한 번에 최대 12개월
+            if cur > last:
+                break
+            month = await self._holidays.holidays(cur.year, cur.month) if self._holidays is not None else None
+            if month is None:
+                ctx.live, ctx.intent, ctx.plan_ok = True, "data", True
+                return AnswerCard("info", external.MSG_EXTERNAL_DOWN, corrections=notes)
+            found += month
+            cur = date(cur.year + (cur.month == 12), cur.month % 12 + 1, 1)
+        text = external.holiday_answer(start, end, found)
+        rows = [{"date": h.day.isoformat(), "name": h.name} for h in sorted(found, key=lambda h: h.day) if start <= h.day <= end]
+        return self._external_card(text, rows, {"date": "날짜", "name": "공휴일 이름"}, external.SOURCE_HOLIDAY, notes, ctx)
+
+    async def _weather_card(self, q: str, today: date, now: datetime, notes: list[str], ctx: _Ctx) -> AnswerCard | None:
+        when = parse_when(q, today, None, "future")
+        day = today if when is None or when.start is None else when.start
+        if when is not None and (when.end != when.start or when.weekdays):
+            return None  # 하루가 아닌 기간은 예보 질문으로 보지 않는다(원래 흐름)
+        if not external.weather_days_ok(day, today):
+            ctx.live, ctx.intent, ctx.plan_ok = True, "data", True
+            return AnswerCard(
+                "info", "기상청 단기예보는 오늘부터 3일 뒤까지만 있어요. 그 밖의 날씨는 알려 드릴 수 없어요.", corrections=notes
+            )
+        hours = await self._weather.forecast(now) if self._weather is not None else None
+        summary = external.weather_summary(day, hours) if hours is not None else None
+        if summary is None:
+            ctx.live, ctx.intent, ctx.plan_ok = True, "data", True
+            return AnswerCard("info", external.MSG_EXTERNAL_DOWN, corrections=notes)
+        text, rows = summary
+        labels = {"hour": "시각", "rain_chance": "강수확률(%)", "temp": "기온(도)"}
+        return self._external_card(text, list(rows), labels, external.SOURCE_WEATHER, notes, ctx)
 
     async def _live_parking(self, now: datetime, notes: list[str], ctx: _Ctx) -> AnswerCard:
         """지금 주차 대수를 묻는 질문: 공개 API 값을 코드가 그대로 전한다(AI 없음, 값은 저장하지 않는다)."""
