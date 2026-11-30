@@ -177,3 +177,13 @@ def test_availability_questions_today_go_to_the_live_path(q: str) -> None:
 )
 def test_other_today_parking_questions_are_left_alone(q: str) -> None:
     assert not live.is_live_parking_question(q)
+
+
+@pytest.mark.parametrize("q", ["주차 가능해?", "올림픽공원 주차장 자리 있어요?", "주차해도 돼?"])
+def test_availability_without_a_time_word_means_now(q: str) -> None:
+    assert live.is_live_parking_question(q)
+
+
+@pytest.mark.parametrize("q", ["주차는 언제 가능해?", "주차 가능 시간은?", "주차 요금 면제 가능해?", "작년 주차 가능했어?"])
+def test_availability_words_with_other_meanings_are_left_alone(q: str) -> None:
+    assert not live.is_live_parking_question(q)
