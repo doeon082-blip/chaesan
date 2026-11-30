@@ -85,7 +85,7 @@ MSG_UNKNOWN: Final = (
 MSG_ERROR: Final = "앗, 지금은 답을 만들지 못했어요. 잠시 뒤에 다시 물어봐 주세요."
 MSG_NO_AI: Final = (
     "오늘은 질문이 많이 몰려서 AI가 잠깐 쉬고 있어요. 숫자를 계산하거나 풀어서 설명해야 하는 질문은 "
-    "한국 시간 오전 9시 이후에 다시 물어봐 주세요. 기사, 사전정보공표, FAQ, 연혁처럼 문서를 찾는 질문은 "
+    "한국 시간 오전 9시 이후에 다시 물어봐 주세요. 기사, 사전정보공표, FAQ, 연혁처럼 문서를 찾는 질문("가장 최근"이나 "2020년 12월" 같은 날짜 조건 포함)은 "
     "지금도 찾아 드릴 수 있고, 예시 질문도 그대로 볼 수 있어요."
 )
 HINT_LIMIT: Final = 2  # 모른다고 할 때 권하는 예시 질문 수
@@ -568,7 +568,7 @@ class Engine:
         names = [t for c in ranking.candidates if c.direct and c.card.id in DOC_SOURCES for t in name_terms(c.card)]
         terms = keywords.content_terms(q, [squash_text(n) for n in names] + [squash_text(g) for g in GENERIC])
         if not terms:
-            return None
+            return await self._doc_list_fallback(q, when, sources, plan, cands, ctx)
         intent = plan.intent if plan.intent in INTENTS and plan.intent != "unknown" else "org"
         guess = Plan(intent, True, tuple(sources), "", tuple(terms))
         try:
@@ -580,9 +580,38 @@ class Engine:
         # 숫자가 든 검색어(2014년, 11월)는 어느 문서에나 맞아 근거가 못 된다: 글자 검색어를 모두 맞춘 문서가 있을 때만 받아들인다
         words = {squash_text(w) for w in terms if not any(ch.isdigit() for ch in w)}
         if ev.kind == "none" or not words or not any(words <= set(h.matched_terms) for h in ev.hits):
-            return None
+            # 검색어로는 못 찾았지만 날짜 조건('가장 최근', '2020년 12월')이 있으면 그 조건만으로 목록을 뽑아 본다
+            return await self._doc_list_fallback(q, when, sources, guess, cands, ctx)
         ev.hits = [h for h in ev.hits if words <= set(h.matched_terms)]  # 근거로는 글자 검색어를 모두 맞춘 문서만 쓴다
         return guess, ev
+
+    async def _doc_list_fallback(
+        self, q: str, when: When | None, sources: list[str], plan: Plan, cands: Mapping[str, Card], ctx: _Ctx
+    ) -> tuple[Plan, _Evidence] | None:
+        """검색어가 없는 문서 질문('가장 최근 것은?', '2020년 12월에는 무슨 일이?')은 날짜 조건만으로 목록을 뽑는다.
+        기간이 있으면 그 기간, '가장 최근·언제부터'면 전체 기간을 날짜순으로 보여 준다(정렬은 코드가 정한다).
+        둘 다 없으면 무엇을 보여 줄지 알 수 없으므로 None: 근거 없는 질문에 억지 목록을 만들지 않는다."""
+        period = when is not None and when.start is not None and when.end is not None
+        order = self._order(q, plan.intent)
+        # 소식 갈래라서 최신순이 된 것만으로는 부족하다: 질문에 '가장 최근'이나 '언제부터' 같은 말이 직접 있어야 한다
+        if not period and not (_ASC.search(q) or _DESC.search(q)):
+            return None
+        start = when.start if period and when and when.start else date(1900, 1, 1)
+        end = when.end if period and when and when.end else date(2999, 12, 31)
+        try:
+            res = await list_docs_in_period(
+                self._db, weights=self._weights, source_ids=sources, start=start, end=end, order=order, limit=DOC_HITS
+            )
+        except Exception:  # 보완 목록의 실패는 원래의 '모른다'를 바꾸지 못한다
+            logger.warning("chaesan doc list fallback failed")
+            return None
+        ctx.rows_read += res.rows_read
+        if not res.hits:
+            return None
+        ev = _Evidence(hits=res.hits, total=res.total, first_date=res.first_date, last_date=res.last_date, capped=res.capped)
+        ev.cards = list({h.source_id: cands[h.source_id] for h in res.hits if h.source_id in cands}.values())
+        intent = plan.intent if plan.intent in INTENTS and plan.intent != "unknown" else "org"
+        return Plan(intent, True, tuple(sources), "", ()), ev
 
     async def _latest_outside_window(self, plan: Plan, when: When | None, today: date, ctx: _Ctx) -> str | None:
         """해석한 기간 안에 문서가 없을 때, 같은 출처에서 가장 최근 기록이 언제인지(코드가 센 값)를 알려 준다.
