@@ -42,3 +42,22 @@ export async function askServer(question, { fetchImpl = fetch, timeoutMs = TIMEO
     clearTimeout(timer);
   }
 }
+
+export const FEEDBACK_URL = "api/chaesan/feedback";
+
+/** 답 평가를 보낸다. 질문·답 글자는 보내지 않고 평가(up|down), 갈래, 이유 코드만 보낸다. 실패해도 조용히 넘어간다(평가는 부가 기능). */
+export async function sendFeedback(rating, lane, reason = null, { fetchImpl = fetch, url = FEEDBACK_URL } = {}) {
+  try {
+    const res = await fetchImpl(url, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ rating, lane: lane ?? "other", reason }),
+      cache: "no-store",
+      credentials: "omit",
+      referrerPolicy: "no-referrer",
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
