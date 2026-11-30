@@ -36,6 +36,19 @@ class LLMError(RuntimeError):
         self.quota = quota
 
 
+@dataclass(frozen=True, slots=True)
+class LiveReading:
+    """실시간 주차현황 공개 API가 알려 준 값. parked는 API가 준 주차 대수 합계(코드가 범위만 검사한다)."""
+
+    parked: int
+
+
+class LiveSource(Protocol):
+    async def parked_now(self) -> LiveReading | None:
+        """지금의 주차 대수. 불러오지 못하거나 모양이 이상하면 None(엔진이 안내 문장을 낸다)."""
+        ...
+
+
 class DB(Protocol):
     async def query(self, sql: str, params: tuple[Any, ...] = ()) -> QueryResult:
         """읽기 전용 조회. 쓰기는 하지 않는다(로컬은 mode=ro로 연다)."""
