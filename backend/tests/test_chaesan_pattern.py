@@ -229,3 +229,13 @@ def test_live_parking_answer_adds_last_years_reference_without_comparing() -> No
     got = asyncio.run(e.ask("오늘 주차해도 돼?"))
     assert got.status == "answered" and "1,049대" in got.answer and "보통 500대" in got.answer
     assert "비교하지 않았어요" in got.answer and got.meta["llm_calls"] == 0
+
+
+def test_count_specs_read_months_and_the_engine_fills_empty_months_with_zero() -> None:
+    from app.chaesan.core.forecast_specs import FORECAST_SPECS
+
+    spec = FORECAST_SPECS["15137824"]
+    assert spec.fill_zero and spec.parse({"ym": "2026-02", "n": 3}) == (2026, 2, 3.0)
+    name, sql = spec.queries("내년 3월 보도자료")[0]
+    assert name == "보도자료" and "t_15137824" in sql and "?" not in sql  # 고정 SQL(질문 글자 없음)
+    assert FORECAST_SPECS["15137825"].parse({"ym": "2025-09", "n": 7}) == (2025, 9, 7.0)
