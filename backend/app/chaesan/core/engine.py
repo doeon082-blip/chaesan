@@ -133,6 +133,8 @@ def unknown_card(ranking: Ranking | None, notes: list[str], text: str | None = N
 
 
 NO_AI_BADGE: Final = "AI 없이 찾은 결과"
+# 앞뒤 3일, 7개의 월-일을 묶음 변수로 받는다
+CLIMATE_SQL: Final = "SELECT temp_c FROM t_15164822 WHERE temp_c IS NOT NULL AND substr(obs_date, 6, 5) IN (?, ?, ?, ?, ?, ?, ?)"
 FORECAST_BADGE: Final = "예측값: 과거 기록으로 계산"
 LIVE_BADGE: Final = "공개 API 값: 저장하지 않음"
 MSG_FUTURE: Final = (
@@ -629,6 +631,10 @@ class Engine:
                 "sky": "날씨",
             }
             return self._external_card(found[0], list(found[1]), labels, external.SOURCE_MID, notes, ctx)
+        if day > today and not external.weather_days_ok(day, today):
+            climate = await self._climate_card(day, notes, ctx)  # 예보가 없는 먼 날은 지난해 같은 시기 기온을 참고로 보여 준다
+            if climate is not None:
+                return climate
         if not external.weather_days_ok(day, today):
             ctx.live, ctx.intent, ctx.plan_ok = True, "data", True
             return AnswerCard(
@@ -642,6 +648,41 @@ class Engine:
         text, rows = summary
         labels = {"hour": "시각", "rain_chance": "강수확률(%)", "temp": "기온(도)"}
         return self._external_card(text, list(rows), labels, external.SOURCE_WEATHER, notes, ctx)
+
+    async def _climate_card(self, day: date, notes: list[str], ctx: _Ctx) -> AnswerCard | None:
+        """예보가 없는 먼 날의 기온 참고: 2025년 같은 시기(앞뒤 3일) 기록을 코드가 센다(AI 없음). 모자라면 None."""
+        c = self._catalog.cards.get("15164822")
+        if c is None:
+            return None
+        keys = [(day + timedelta(days=d)).strftime("%m-%d") for d in range(-3, 4)]
+        sql = CLIMATE_SQL
+        try:
+            res = await self._db.query(sql, tuple(keys))  # 고정 SQL, 값은 묶음 변수로만 넣는다
+        except Exception as exc:
+            logger.warning("chaesan climate query failed: %s", type(exc).__name__)
+            return None
+        ctx.rows_read += res.rows_read
+        temps = [float(r["temp_c"]) for r in res.rows if isinstance(r["temp_c"], int | float)]
+        text = pattern.climate_sentence(day, temps)
+        if not text:
+            return None
+        ctx.live, ctx.intent, ctx.plan_ok = True, "data", True
+        rows = [{"avg": round(sum(temps) / len(temps)), "min": round(min(temps)), "max": round(max(temps))}]
+        card = AnswerCard(
+            "answered", text, "table", rows,
+            sources=[{"id": c.id, "name": c.name, "period": None, "url": c.portal_url}],
+            badges=["지난해 기록 참고: 예보 아님"], corrections=notes,
+            column_labels={"avg": "평균 기온(도)", "min": "최저 기온(도)", "max": "최고 기온(도)"},
+        )  # fmt: skip
+        card.how = {
+            "datasets": [c.name],
+            "kind": "usual",
+            "found": len(temps),
+            "ai_wrote": False,
+            "numbers_ok": True,
+            "ai_calls": 0,
+        }
+        return card
 
     async def _live_parking(self, now: datetime, notes: list[str], ctx: _Ctx) -> AnswerCard:
         """지금 주차 대수를 묻는 질문: 공개 API 값을 코드가 그대로 전한다(AI 없음, 값은 저장하지 않는다)."""
