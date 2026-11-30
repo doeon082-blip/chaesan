@@ -16,6 +16,22 @@ export function partsOf(raw) {
   return points.length > 0 || note.length > 0 ? { headline: raw.headline, points, note } : null;
 }
 
+/** '이 답은 이렇게 만들었어요': 단계마다 누가(AI·코드) 했는지. 서버가 준 값만 문장으로 옮기고 모양이 틀리면 null. */
+export function howOf(raw) {
+  if (!isObject(raw) || !Array.isArray(raw.datasets)) return null;
+  const names = raw.datasets.filter((x) => typeof x === "string" && x.length > 0).slice(0, 3);
+  if (names.length === 0) return null;
+  const found = Number.isFinite(raw.found) ? raw.found : 0;
+  const isTable = raw.kind === "table";
+  const steps = [
+    { who: "AI", text: `질문을 읽고 어떤 자료를 볼지 골랐어요: ${names.join(", ")}${isTable ? ". 자료를 조회할 SQL(조회문)도 AI가 썼어요" : ""}` },
+    { who: "코드", text: isTable ? `조회문이 안전한지 검사하고, 읽기만 가능한 상태로 실행했어요(결과 ${found}행)` : `기록에서 질문과 맞는 문서를 찾았어요(${found}건)` },
+    raw.ai_wrote ? { who: "AI", text: "찾은 결과만 보고 대화하듯 풀어서 설명했어요" } : { who: "코드", text: "AI가 쓴 문장을 쓰지 않고, 찾은 근거만 보여 드려요" },
+    { who: "코드", text: raw.numbers_ok ? "답 속 숫자가 근거와 맞는지 하나하나 대조해 통과했어요" : "답 속 숫자가 근거와 맞지 않아 숫자를 뺐어요" },
+  ];
+  return { steps, sql: isTable && typeof raw.sql === "string" ? raw.sql.slice(0, 800) : "" };
+}
+
 /** 서버 응답 → 화면 값. 모양이 틀리면 일반 오류 카드. */
 export function toViewModel(data) {
   if (!isObject(data) || typeof data.answer !== "string") return failureViewModel("server");
@@ -34,6 +50,7 @@ export function toViewModel(data) {
     // 서버가 이미 숫자를 뺐더라도, 확인 못 한 숫자가 있다고 표시되면 화면에서도 한 줄 답을 보이지 않는다.
     answer: unsupported ? null : data.answer,
     parts: unsupported ? null : partsOf(data.parts),
+    how: status === "answered" ? howOf(data.how) : null,
     numberNotice: unsupported ? NUMBER_NOTICE : null,
     badges: (Array.isArray(data.badges) ? data.badges : [])
       .filter((b) => typeof b === "string" && b.length > 0)
