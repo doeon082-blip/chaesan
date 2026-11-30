@@ -239,3 +239,26 @@ def test_count_specs_read_months_and_the_engine_fills_empty_months_with_zero() -
     name, sql = spec.queries("내년 3월 보도자료")[0]
     assert name == "보도자료" and "t_15137824" in sql and "?" not in sql  # 고정 SQL(질문 글자 없음)
     assert FORECAST_SPECS["15137825"].parse({"ym": "2025-09", "n": 7}) == (2025, 9, 7.0)
+
+
+def test_vague_monthly_questions_are_asked_back_instead_of_summing_everything() -> None:
+    from app.chaesan.core.catalog import Card, Catalog
+    from app.chaesan.core.correct import Vocab
+    from app.chaesan.core.engine import Engine
+    from tests.test_chaesan_api import UNKNOWN, Clock, FakeLLM
+
+    card = Card(
+        id="15131671", name="월별주차현황", kind="file", loaded=True,
+        portal_url="https://www.data.go.kr/data/15131671/fileData.do", group="parking", tier="A", weight=1.0,
+        tier_reason="시험용", table="t_15131671", in_service=True, aggregate_tables=(), rows=72,
+        period_start="2023-01-01", period_end="2025-12-01", period_precision="month", last_data_date="2025-12-01",
+        caveats=(), example_questions=("a", "b", "c"), aliases=("주차",), flags=(), summary=None, source_kind=None,
+        body_available=None, columns=(),
+    )  # fmt: skip
+    llm = FakeLLM(UNKNOWN)
+    e = Engine(db=None, llm=llm, clock=Clock(), catalog=Catalog({"15131671": card}, {}), vocab=Vocab({}, {}))  # type: ignore[arg-type]
+    got = asyncio.run(e.ask("주차 대수 알려줘"))
+    assert got.status == "clarify" and "어느 기간" in got.answer and "2023-01-01" in got.answer
+    assert got.meta["llm_calls"] == 0
+    weekend = asyncio.run(e.ask("주말 주차 대수 알려줘"))
+    assert weekend.status == "clarify" and "요일별 값은 없어요" in weekend.answer
