@@ -615,8 +615,8 @@ class Engine:
     async def _weather_card(self, q: str, today: date, now: datetime, notes: list[str], ctx: _Ctx) -> AnswerCard | None:
         when = parse_when(q, today, None, "future")
         day = today if when is None or when.start is None else when.start
-        if when is not None and (when.end != when.start or when.weekdays):
-            return None  # 하루가 아닌 기간은 예보 질문으로 보지 않는다(원래 흐름)
+        if when is not None and when.start is not None and when.end is not None and when.end != when.start:
+            return await self._weather_days_card(when, today, now, notes, ctx)  # '이번 주말'처럼 며칠을 묻는 경우
         if self._mid is not None and external.mid_days_ok(day, today):
             mid = await self._mid.days(now)
             found = external.mid_summary(day, mid) if mid is not None else None
@@ -644,10 +644,70 @@ class Engine:
         summary = external.weather_summary(day, hours) if hours is not None else None
         if summary is None:
             ctx.live, ctx.intent, ctx.plan_ok = True, "data", True
+            if day == today and hours is not None:  # 밤 11시가 넘으면 발표가 다음 날부터라 오늘 남은 예보가 없다
+                return AnswerCard("info", "오늘은 남은 시간대의 예보가 없어요. 내일 날씨를 물어봐 주세요.", corrections=notes)
             return AnswerCard("info", external.MSG_EXTERNAL_DOWN, corrections=notes)
         text, rows = summary
         labels = {"hour": "시각", "rain_chance": "강수확률(%)", "temp": "기온(도)"}
         return self._external_card(text, list(rows), labels, external.SOURCE_WEATHER, notes, ctx)
+
+    async def _weather_days_card(self, when: When, today: date, now: datetime, notes: list[str], ctx: _Ctx) -> AnswerCard | None:
+        """며칠을 묻는 날씨 질문(이번 주말 등): 날마다 단기, 중기예보 값을 코드가 잇는다(AI 없음). 7일 넘으면 None."""
+        if when.start is None or when.end is None or (when.end - when.start).days > 6:
+            return None
+        days = [
+            when.start + timedelta(days=i)
+            for i in range((when.end - when.start).days + 1)
+            if not when.weekdays or (when.start + timedelta(days=i)).weekday() in when.weekdays
+        ][:4]
+        hours = await self._weather.forecast(now) if self._weather is not None else None
+        mid = await self._mid.days(now) if self._mid is not None else None
+        sentences: list[str] = []
+        rows: list[dict[str, Any]] = []
+        sources: list[dict[str, Any]] = []
+        for d in days:
+            if external.weather_days_ok(d, today) and hours is not None:
+                got = external.weather_summary(d, hours)
+                if got is None:
+                    continue
+                temps = [h.temp for h in hours if h.day == d and h.temp is not None]
+                chance = max((h.rain_chance for h in hours if h.day == d and h.rain_chance is not None), default=None)
+                rows.append(
+                    {"date": d.isoformat(), "temp_min": min(temps), "temp_max": max(temps), "rain_chance": chance, "sky": None}
+                )
+                sentences.append(got[0].split(". ")[0] + ".")
+                src = external.SOURCE_WEATHER
+            elif mid is not None and external.mid_days_ok(d, today):
+                got_mid = external.mid_summary(d, mid)
+                if got_mid is None:
+                    continue
+                rows.append(dict(got_mid[1][0]))
+                sentences.append(got_mid[0].split(". ")[0] + ".")
+                src = external.SOURCE_MID
+            else:
+                continue
+            if src not in sources:
+                sources.append(src)
+        if not rows:
+            return None
+        text = (
+            " ".join(sentences)
+            + " 서울, 송파구 기준 예보라서 올림픽공원의 실제 날씨와 다를 수 있고, 시간이 지나면 바뀔 수 있어요."
+        )
+        labels = {
+            "date": "날짜", "temp_min": "최저 기온(도)", "temp_max": "최고 기온(도)", "rain_chance": "강수확률(%)", "sky": "날씨",
+        }  # fmt: skip
+        card = self._external_card(text, rows, labels, sources[0], notes, ctx)
+        card.sources = [dict(s) for s in sources]
+        card.how = {
+            "datasets": [s["name"] for s in sources],
+            "kind": "live",
+            "found": len(rows),
+            "ai_wrote": False,
+            "numbers_ok": True,
+            "ai_calls": 0,
+        }
+        return card
 
     async def _climate_card(self, day: date, notes: list[str], ctx: _Ctx) -> AnswerCard | None:
         """예보가 없는 먼 날의 기온 참고: 2025년 같은 시기(앞뒤 3일) 기록을 코드가 센다(AI 없음). 모자라면 None."""
