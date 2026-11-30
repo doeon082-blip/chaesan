@@ -32,12 +32,25 @@ function forecastHow(raw, names) {
   };
 }
 
+/** 실시간 값 답의 만든 과정: AI 없이 코드가 공개 API 값을 그대로 전한다. */
+function liveHow(names) {
+  return {
+    steps: [
+      { who: "코드", text: "지금 값을 묻는 질문이라고 판단했어요(과거나 미래를 묻는 말이 없음)" },
+      { who: "코드", text: `${names.join(", ")} 공개 API를 불러 방금 값을 받았어요(저장하지 않아요)` },
+      { who: "코드", text: "받은 값을 바꾸지 않고 그대로 보여 드려요. AI는 쓰지 않았어요" },
+    ],
+    sql: "",
+  };
+}
+
 /** '이 답은 이렇게 만들었어요': 단계마다 누가(AI·코드) 했는지. 서버가 준 값만 문장으로 옮기고 모양이 틀리면 null. */
 export function howOf(raw) {
   if (!isObject(raw) || !Array.isArray(raw.datasets)) return null;
   const names = raw.datasets.filter((x) => typeof x === "string" && x.length > 0).slice(0, 3);
   if (names.length === 0) return null;
   if (raw.kind === "forecast") return forecastHow(raw, names);
+  if (raw.kind === "live") return liveHow(names);
   const found = Number.isFinite(raw.found) ? raw.found : 0;
   const isTable = raw.kind === "table";
   const steps = [
