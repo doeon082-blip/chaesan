@@ -12,7 +12,9 @@ from app.chaesan.core import forecast
 from app.chaesan.core.forecast import MAX_HORIZON, forecast_months, forecast_sentence
 from app.chaesan.core.forecast_specs import FORECAST_SPECS
 from app.chaesan.core.when import parse_when
-from tests.test_chaesan_engine import ScriptedLLM, env, make, plan, run  # noqa: F401 (fixture)
+from tests.test_chaesan_engine import HAVE_DATA, ScriptedLLM, env, make, run  # noqa: F401 (fixture)
+
+needs_data = pytest.mark.skipif(not HAVE_DATA, reason="원본 데이터 없음")  # CI에는 data/가 없다(저장소에 올리지 않는다)
 
 
 def series(years: int, f: object = None) -> list[tuple[int, int, float]]:
@@ -78,6 +80,7 @@ def _real_series(sql: str) -> list[tuple[int, int, float]]:
         con.close()
 
 
+@needs_data
 def test_engine_answers_a_future_month_with_a_code_forecast_and_one_llm_call(env: SimpleNamespace) -> None:  # noqa: F811
     sql = "SELECT year, month, cars FROM t_15131671 WHERE lot = '올림픽공원' ORDER BY year, month"
     expected = forecast_months(_real_series(sql), [(2026, 7)])
@@ -101,6 +104,7 @@ def test_engine_answers_a_future_month_with_a_code_forecast_and_one_llm_call(env
     )
 
 
+@needs_data
 def test_invented_forecast_number_is_rejected_but_table_stays(env: SimpleNamespace) -> None:  # noqa: F811
     said = {"headline": "2026년 7월 주차 대수는 약 999,999대로 예측돼요.", "points": [], "note": "", "answers_question": True}
     card = run(make(env, ScriptedLLM(said)).ask("올림픽공원 2026년 7월 주차 몇 대야?"))
@@ -108,6 +112,7 @@ def test_invented_forecast_number_is_rejected_but_table_stays(env: SimpleNamespa
     assert card.evidence_rows and "예측" in card.answer  # 코드가 만든 예측 문장으로 대신한다
 
 
+@needs_data
 def test_ai_less_path_still_gives_the_code_forecast(env: SimpleNamespace) -> None:  # noqa: F811
     card = run(make(env, ScriptedLLM()).ask("내년 테니스장 월회원 이용자는 몇 명이야?", ai=False))
     assert card.status == "answered" and "AI 없이 찾은 결과" in card.badges
@@ -115,6 +120,7 @@ def test_ai_less_path_still_gives_the_code_forecast(env: SimpleNamespace) -> Non
     assert len(card.evidence_rows) == 12
 
 
+@needs_data
 def test_questions_that_are_not_monthly_forecasts_keep_the_old_behaviour(env: SimpleNamespace) -> None:  # noqa: F811
     assert run(make(env, ScriptedLLM()).ask("내일 테니스장 붐벼?")).status == "planned"  # 하루 단위는 예보가 필요하다
     far = run(make(env, ScriptedLLM()).ask("2030년 올림픽공원 주차 몇 대?"))
