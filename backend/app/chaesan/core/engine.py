@@ -140,6 +140,8 @@ _SUPERLATIVE: Final = re.compile(
 )
 _QUANTITY: Final = re.compile(r"대수|이용자|이용객|몇\s*(?:명|대)|얼마")  # 수량을 묻는 말
 _MONTHLY_CARDS: Final = frozenset({"15131671", "15133891"})  # 월 단위 기록 자료(월별 주차, 테니스장)
+# 이 낱말이 든 질문은 AI의 일반 상식이 아니라 데이터로만 답한다(잡담 모드로 보내지 않는다)
+_PLACE_WORDS: Final = ("사람많", "붐비", "붐벼", "혼잡", "한산", "주말", "평일", "주차", "입장", "방문", "이용", "날씨")
 CLIMATE_SQL: Final = "SELECT temp_c FROM t_15164822 WHERE temp_c IS NOT NULL AND substr(obs_date, 6, 5) IN (?, ?, ?, ?, ?, ?, ?)"
 FORECAST_BADGE: Final = "예측값: 과거 기록으로 계산"
 LIVE_BADGE: Final = "공개 API 값: 저장하지 않음"
@@ -412,7 +414,9 @@ class Engine:
         ctx.intent, ctx.plan_ok = plan.intent, True
         if not plan.answerable:
             squashed = squash_text(q)
-            about_domain = any(t in squashed for t in self._domain_terms)  # 올림픽공원, 한체산 같은 기관 낱말이 든 질문
+            about_domain = any(
+                t in squashed for t in (*self._domain_terms, *_PLACE_WORDS)
+            )  # 올림픽공원, 한체산 같은 기관 낱말이 든 질문
             offtopic = (
                 ranking.fallback and not ranking.planned and not about_domain and not ctx.no_ai
             )  # 데이터를 전혀 가리키지 않는 말
@@ -511,6 +515,8 @@ class Engine:
         if plan.sql:
             allowed = {t for i in plan.card_ids for t in cands[i].tables}
             sql = validate_sql(plan.sql, allowed)  # 실행 직전 검사: 계획 단계의 검사와 별개로 한 번 더
+            if when is not None and when.weekdays and any(i in _MONTHLY_CARDS for i in plan.card_ids):
+                raise SqlRejected("월 단위 기록이라 요일 조건으로 구할 수 없다. 요일별 값은 이 자료에 없다고 답한다")
             meaning = forbidden_aggregate(sql, q)  # 읽기만 하는 안전한 SQL이어도 뜻이 틀린 집계(상태 값의 합)는 거부한다
             if meaning:
                 raise SqlRejected(meaning)
