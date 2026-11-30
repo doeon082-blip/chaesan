@@ -401,8 +401,9 @@ def build_explain_prompt(
     return "[근거]에 있는 사실만으로 시민의 질문에 친절하게 답한다.", data, instruction
 
 
-def fallback_answer(kind: str, count: int) -> str:
-    """LLM 설명을 쓸 수 없을 때(숫자 대조 실패, 한글 수, 오류)의 답. 숫자는 코드가 센 값(count)뿐이다."""
+def fallback_answer(kind: str, count: int, first: str | None = None, last: str | None = None) -> str:
+    """LLM 설명을 쓸 수 없을 때(숫자 대조 실패, 한글 수, 오류, AI 없음)의 답. 숫자와 날짜는 코드가 센 값뿐이다."""
     if kind == "documents":
-        return f"관련 기록 {count}건을 찾았어요. 제목을 누르면 원문을 볼 수 있어요."
+        span = f" 가장 이른 기록은 {first}, 가장 늦은 기록은 {last}이에요." if first and last else ""
+        return f"관련 기록 {count}건을 찾았어요.{span} 제목을 누르면 원문을 볼 수 있어요."
     return f"관련 자료 {count}건을 표로 정리해 봤어요. 정확한 숫자는 아래 표에서 확인해 주세요."
