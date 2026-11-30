@@ -50,7 +50,7 @@ def test_ranges() -> None:
 
 
 def test_specs_are_unique_and_snake_case() -> None:
-    assert len(SPECS) == 31 and len(SPEC_BY_ID) == 31  # 연계 데이터(15164822) 추가
+    assert len(SPECS) == 33 and len(SPEC_BY_ID) == 33  # 연계 데이터(15164822) 추가
     for s in SPECS:
         ens = [c.en for c in s.cols]
         assert len(ens) == len(set(ens)), s.id
@@ -147,7 +147,7 @@ def test_real_build(tmp_path: Path) -> None:
     out = tmp_path / "real.sqlite"
     build(RAW_DIR, out)
     con = sqlite3.connect(out)
-    assert con.execute("SELECT COUNT(*), SUM(rows) FROM meta_load").fetchone() == (31, 274723)
+    assert con.execute("SELECT COUNT(*), SUM(rows) FROM meta_load").fetchone() == (33, 278747)
     assert con.execute("SELECT SUM(entries), SUM(exits) FROM s_parking_hourly").fetchone() == (215528, 215528)
     for (table,) in con.execute("SELECT table_name FROM meta_load").fetchall():
         n = con.execute(f'SELECT COUNT(*) FROM "{table}"').fetchone()[0]
