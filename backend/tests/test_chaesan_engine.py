@@ -954,3 +954,14 @@ def test_ratio_from_a_reviewed_caveat_is_allowed_but_invented_ratio_is_not(env: 
     )
     assert run(make(env, ok).ask(TENNIS_Q)).meta["ai_written"] is True
     assert run(make(env, bad).ask(TENNIS_Q)).meta["ai_written"] is False
+
+
+def test_card_explains_which_steps_the_ai_and_the_code_did(env: SimpleNamespace) -> None:
+    month, users = _top_tennis(env)
+    llm = ScriptedLLM(plan(card_ids=["15133891"], sql=TENNIS_SQL), {"answer": f"{month}에 {users:,}명으로 가장 많았어요."})
+    card = run(make(env, llm).ask(TENNIS_Q))
+    how = card.how
+    assert how["datasets"] and how["sql"].upper().startswith("SELECT") and how["kind"] == "table"
+    assert how["found"] >= 1 and how["ai_wrote"] is True and how["numbers_ok"] is True and how["ai_calls"] == 2
+    bad = run(make(env, ScriptedLLM(plan(card_ids=["15133891"], sql=TENNIS_SQL), {"answer": "9,999명이에요."})).ask(TENNIS_Q))
+    assert bad.how["ai_wrote"] is False and bad.how["numbers_ok"] is False  # 숫자 대조에 걸리면 AI 문장을 쓰지 않았다고 밝힌다
