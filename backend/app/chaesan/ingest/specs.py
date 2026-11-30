@@ -59,6 +59,14 @@ SPECS: Final[tuple[FileSpec, ...]] = (
         ("풍향", "wind", "real"), ("강수량", "rain_mm", "real"), ("습도", "humidity", "int"),
         ("휴일", "holiday_name"), ("공연명", "show_name"), ("공연관람객수", "show_visitors", "int"),
     ), expected_rows=7803),
+    # 아래 2개는 문화공공데이터광장 메타 형식 오픈API에서 받아 ingest/convert_meta.py가 만든 CSV다(글 위주, 날짜는 가져온 시각).
+    FileSpec("15100882", "공지사항", _c(
+        ("제목", "title"), ("내용", "content"), ("수집일시", "collected_at", "datetime"), ("분류", "category"),
+    )),
+    FileSpec("3037877", "올림픽공원 공연정보", _c(
+        ("제목", "title"), ("내용", "content"), ("수집일시", "collected_at", "datetime"), ("분류", "category"),
+        ("장르", "genre"), ("소요시간", "duration"), ("장소", "venue"), ("시각", "start_time"),
+    )),
     FileSpec("15089962", "자주 묻는 질문정보", _c(
         ("순번", "seq", "int"), ("일련번호", "post_id", "int"), ("카테고리", "category"), ("제목", "title"),
         ("내용", "content"), ("등록일", "reg_date", "date"),
