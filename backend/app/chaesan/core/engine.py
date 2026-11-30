@@ -798,6 +798,15 @@ class Engine:
                 return None
             ctx.rows_read += res.rows_read
             series = [spec.parse(r) for r in res.rows]
+            if spec.fill_zero and series:
+                have = {(yy, mm): v for yy, mm, v in series}
+                lo, hi = min(have), max(have)
+                filled: list[tuple[int, int, float]] = []
+                cy, cm = lo
+                while (cy, cm) <= hi:
+                    filled.append((cy, cm, have.get((cy, cm), 0.0)))
+                    cy, cm = (cy + 1, 1) if cm == 12 else (cy, cm + 1)
+                series = filled
             last = max(((y, m) for y, m, _ in series), default=None)
             if last is None or (targets[0][0], targets[0][1]) <= last:
                 return None  # 기록이 있는 달이 섞여 있으면 예측이 아니라 기록으로 답한다
