@@ -86,7 +86,7 @@ def grade(q: dict[str, Any], card: dict[str, Any]) -> dict[str, Any]:
     else:
         r["selection"] = status in q["expect_status"]
         r["facts"] = r["docs"] = None
-        r["unknown_ok"] = status in ("unknown", "planned")
+        r["unknown_ok"] = r["selection"]  # 근거 없는 질문의 정답 상태는 질문마다 expect_status가 정한다(모른다, 거절, 안내, 잡담 모두 가능)
     fixes = list(card["corrections"])
     want = [Correction(a, b, "typo").describe() for a, b in q["typos"]]
     allowed = [Correction(a, b, "typo").describe() for a, b in q.get("allowed_fixes", [])]
