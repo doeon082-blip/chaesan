@@ -85,7 +85,8 @@ MSG_UNKNOWN: Final = (
 MSG_ERROR: Final = "앗, 지금은 답을 만들지 못했어요. 잠시 뒤에 다시 물어봐 주세요."
 MSG_NO_AI: Final = (
     "오늘은 질문이 많이 몰려서 AI가 잠깐 쉬고 있어요. 숫자를 계산하거나 풀어서 설명해야 하는 질문은 "
-    "한국 시간 오전 9시 이후에 다시 물어봐 주세요. 기사, 사전정보공표, FAQ, 연혁처럼 문서를 찾는 질문("가장 최근"이나 "2020년 12월" 같은 날짜 조건 포함)은 "
+    "한국 시간 오전 9시 이후에 다시 물어봐 주세요. 기사, 사전정보공표, FAQ, 연혁처럼 "
+    "문서를 찾는 질문(날짜 조건이 있는 것 포함)은 "
     "지금도 찾아 드릴 수 있고, 예시 질문도 그대로 볼 수 있어요."
 )
 HINT_LIMIT: Final = 2  # 모른다고 할 때 권하는 예시 질문 수
@@ -675,7 +676,7 @@ class Engine:
         caveats = [cv for c in ev.cards[:1] for cv in c.caveats]
         count = len(ev.rows) if ev.rows else len(ev.hits)
         unsupported: list[str] = []
-        answer = fallback_answer("table" if ev.rows else "documents", count)
+        answer = fallback_answer("table" if ev.rows else "documents", count, ev.first_date, ev.last_date)
         parts: dict[str, Any] = {}
         try:
             data = await self._llm_json(
