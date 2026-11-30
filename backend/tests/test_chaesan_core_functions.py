@@ -629,3 +629,16 @@ def test_tidy_text_rounds_counts_unpads_months_and_adds_commas() -> None:
     assert tidy_text("09월과 12월, 01월") == "9월과 12월, 1월"
     assert tidy_text("2023-09월 기준 3.5배") == "2023-09월 기준 3.5배"  # 날짜 속 0과 사람·대수가 아닌 소수는 그대로
     assert tidy_text("비율은 12.5%예요") == "비율은 12.5%예요"
+
+
+def test_derived_ratios_must_come_from_code_not_from_coincidental_row_values() -> None:
+    from decimal import Decimal
+
+    from app.chaesan.core.answer import summarize_table, unsupported_derived
+
+    rows = [{"m": "03", "n": 300}, {"m": "06", "n": 100}, {"m": "09", "n": 200}]
+    lines, nums = summarize_table(rows)
+    assert any("약 3.0배" in line for line in lines) and Decimal("3.0") in nums
+    assert unsupported_derived("가장 많은 달은 약 3배예요", nums) == []  # 코드가 계산한 배율의 반올림
+    assert unsupported_derived("가장 많은 달은 약 5배, 25%예요", nums) == ["5", "25"]  # 행 값(5)과 우연히 같아도 못 쓴다
+    assert unsupported_derived("6월은 100명", nums) == []  # 배, % 가 아닌 숫자는 기존 대조가 맡는다
