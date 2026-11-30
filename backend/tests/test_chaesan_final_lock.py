@@ -11,9 +11,16 @@ from eval.run_eval import FinalAlreadyRun, acquire_final_lock
 
 def test_lock_is_created_once_with_commit_and_time(tmp_path: Path) -> None:
     lock = tmp_path / "data" / "eval_final.lock"
-    acquire_final_lock(lock, commit="abc123")
+    acquire_final_lock(lock, commit="a" * 40)
     text = lock.read_text(encoding="utf-8")
-    assert "commit=abc123" in text and "started=" in text
+    assert f"commit={'a' * 40}" in text and "started=" in text
     with pytest.raises(FinalAlreadyRun, match="이미 실행"):
-        acquire_final_lock(lock, commit="def456")
-    assert "commit=abc123" in lock.read_text(encoding="utf-8")  # 처음 기록이 지켜진다
+        acquire_final_lock(lock, commit="b" * 40)
+    assert f"commit={'a' * 40}" in lock.read_text(encoding="utf-8")  # 처음 기록이 지켜진다
+
+
+def test_lock_refuses_an_unknown_commit(tmp_path: Path) -> None:
+    lock = tmp_path / "eval_final.lock"
+    with pytest.raises(FinalAlreadyRun, match="커밋 번호"):
+        acquire_final_lock(lock, commit="HEAD")  # 번호를 못 구한 채로 시험을 시작하지 않는다
+    assert not lock.exists()
