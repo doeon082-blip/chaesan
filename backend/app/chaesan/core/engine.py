@@ -691,9 +691,15 @@ class Engine:
         if reading is None:
             return AnswerCard("info", live.MSG_LIVE_DOWN, corrections=notes)
         hhmm = now.strftime("%H:%M")
+        text = live.live_parking_answer(reading.parked, hhmm)
+        if self._catalog.cards.get("15164822") is not None:
+            obs = await self._load_obs(ctx)
+            found = pattern.typical(obs, now.weekday(), now.hour, "parked") if obs else None
+            if found is not None:
+                text = f"{text} {pattern.reference_sentence(now.weekday(), now.hour, found)}"
         card = AnswerCard(
             "answered",
-            live.live_parking_answer(reading.parked, hhmm),
+            text,
             "table",
             [{"checked_at": hhmm, "parked": reading.parked}],
             sources=[{"id": live.SOURCE_ID, "name": live.SOURCE_NAME, "period": None, "url": live.SOURCE_URL}],
@@ -711,16 +717,11 @@ class Engine:
         }
         return card
 
-    async def _pattern_answer(self, q: str, today: date, when: When | None, notes: list[str], ctx: _Ctx) -> AnswerCard | None:
-        """미래 하루의 방문객, 주차를 '예상'하라는 질문: 2025년 같은 요일, 시간대의 평소 값을 코드가 말한다(예보 아님, AI 없음).
-        기록이 모자라거나 하루가 아니면 None으로 원래 흐름(연결 예정 안내)으로 간다."""
-        if when is None or when.start is None or when.start != when.end or when.start <= today:
-            return None
-        if not pattern.is_pattern_question(q) or self._catalog.cards.get("15164822") is None:
-            return None
+    async def _load_obs(self, ctx: _Ctx) -> list[pattern.Obs] | None:
+        """연계 데이터의 시간별 기록을 고정 SQL로 읽는다(질문 글자가 들어가지 않는다). 실패하면 None."""
         sql = "SELECT obs_date, obs_hour, parked, visitors, temp_c FROM t_15164822 ORDER BY obs_date, obs_hour"
         try:
-            res = await self._db.query(sql)  # 고정 SQL(질문 글자가 들어가지 않는다)
+            res = await self._db.query(sql)
             obs = [
                 pattern.Obs(date.fromisoformat(str(r["obs_date"])), int(r["obs_hour"]), r["parked"], r["visitors"], r["temp_c"])
                 for r in res.rows
@@ -729,6 +730,18 @@ class Engine:
             logger.warning("chaesan pattern query failed: %s", type(exc).__name__)
             return None
         ctx.rows_read += res.rows_read
+        return obs
+
+    async def _pattern_answer(self, q: str, today: date, when: When | None, notes: list[str], ctx: _Ctx) -> AnswerCard | None:
+        """미래 하루의 방문객, 주차를 '예상'하라는 질문: 2025년 같은 요일, 시간대의 평소 값을 코드가 말한다(예보 아님, AI 없음).
+        기록이 모자라거나 하루가 아니면 None으로 원래 흐름(연결 예정 안내)으로 간다."""
+        if when is None or when.start is None or when.start != when.end or when.start <= today:
+            return None
+        if not pattern.is_pattern_question(q) or self._catalog.cards.get("15164822") is None:
+            return None
+        obs = await self._load_obs(ctx)
+        if obs is None:
+            return None
         metric: pattern.Metric = "parked" if re.search(r"주차|차량|차\s*가?\s*몇", q) else "visitors"
         label, unit = ("올림픽공원 주차 대수", "대") if metric == "parked" else ("올림픽공원 방문객", "명")
         weekday, hour = when.start.weekday(), pattern.hour_in(q)
