@@ -272,6 +272,10 @@ def summarize_table(rows: Sequence[dict[str, Any]], *, capped: bool = False) -> 
         return [], []
     total = sum(values, Decimal(0))
     average = total / len(values)
+    ordered = sorted(values)
+    mid = len(ordered) // 2
+    median = ordered[mid] if len(ordered) % 2 else (ordered[mid - 1] + ordered[mid]) / 2  # 중앙값: 튀는 값에 덜 흔들리는 '보통'
+    above = sum(v > average for v in values)  # 평균보다 큰 항목 수
     top = max(pairs, key=lambda p: p[1] or Decimal(0))
     low = min(pairs, key=lambda p: p[1] or Decimal(0))
     ranked = sorted(pairs, key=lambda p: -(p[1] or Decimal(0)))[:3]
@@ -288,10 +292,11 @@ def summarize_table(rows: Sequence[dict[str, Any]], *, capped: bool = False) -> 
     else:
         lines = [
             f"[코드가 계산한 요약] 값 열 {value_col}: 행 {len(rows)}개, 합계 {_fmt(total)}, 평균 {_fmt(average)}, "
+            f"중앙값 {_fmt(median)}, 평균보다 큰 항목 {above}개, "
             f"가장 큰 값 {_fmt(top_v)}({top[0]}), 가장 작은 값 {_fmt(low_v)}({low[0]})",
             "큰 순서 3개: " + ", ".join(f"{lab} {_fmt(v or Decimal(0))}" for lab, v in ranked),
         ]
-        nums = [total, average, top_v, low_v, *[v or Decimal(0) for _, v in ranked], Decimal(len(rows))]
+        nums = [total, average, median, Decimal(above), top_v, low_v, *[v or Decimal(0) for _, v in ranked], Decimal(len(rows))]
     if low_v > 0 and top_v > low_v:
         ratio = (top_v / low_v).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
         lines.append(f"가장 큰 값은 가장 작은 값의 약 {ratio}배")
