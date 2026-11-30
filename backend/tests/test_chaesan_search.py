@@ -99,7 +99,7 @@ def test_index_counts_match_sources(db_path: Path) -> None:
             assert counts[src.source_id] == con.execute(f"SELECT COUNT(*) FROM {src.table}").fetchone()[0], src.source_id
         assert counts["history"] == len(parse_history(HISTORY_HTML.read_text(encoding="utf-8")))
         total = con.execute("SELECT COUNT(*) FROM docs").fetchone()[0]
-        assert total == con.execute("SELECT COUNT(*) FROM docs_fts").fetchone()[0] == sum(counts.values()) == 3635
+        assert total == con.execute("SELECT COUNT(*) FROM docs_fts").fetchone()[0] == sum(counts.values()) == 7659
     finally:
         con.close()
 
@@ -129,6 +129,8 @@ def test_body_available_flags(db_path: Path) -> None:
         assert flags == {
             "15089962": 1,
             "15143220": 1,
+            "15100882": 1,
+            "3037877": 1,
             "history": 1,
             "15137825": 0,
             "15137824": 0,
@@ -169,7 +171,7 @@ def test_spacing_does_not_matter(db: SqliteDB) -> None:
 @needs_data
 def test_missing_word_returns_nothing_not_something_else(db: SqliteDB) -> None:
     """데이터에 없는 표현은 비슷한 것으로 바꿔 내놓지 않고 빈 결과(= 근거 없음)를 돌려준다."""
-    assert find(db, ["장미축제"]).hits == []
+    assert find(db, ["초콜릿분수축제"]).hits == []  # (공지사항을 넣은 뒤 '장미축제'는 데이터에 생겼다)
     assert find(db, ["존재하지않는단어xyz"]).hits == []
 
 
@@ -243,7 +245,7 @@ def test_weird_input_is_safe_and_tables_survive(db: SqliteDB, db_path: Path) -> 
         assert r.rows_read <= S.MAX_TERMS * S.CANDIDATES_PER_TERM
     con = sqlite3.connect(db_path)
     try:
-        assert con.execute("SELECT COUNT(*) FROM docs").fetchone()[0] == 3635
+        assert con.execute("SELECT COUNT(*) FROM docs").fetchone()[0] == 7659
     finally:
         con.close()
 
