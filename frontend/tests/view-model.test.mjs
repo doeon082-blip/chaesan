@@ -277,3 +277,10 @@ test("how: 예측 답은 코드가 통계 모델로 계산하고 AI는 설명만
   assert.match(h.steps[1].text, /평균 오차는 약 9%/);
   assert.equal(h.sql, "");
 });
+
+test("how: 실시간 값 답은 AI 없이 코드가 공개 API 값을 그대로 전한다고 보인다", async () => {
+  const { howOf } = await import("../js/view-model.js");
+  const h = howOf({ datasets: ["올림픽공원 실시간 주차현황"], kind: "live", found: 1 });
+  assert.deepEqual(h.steps.map((s) => s.who), ["코드", "코드", "코드"]);
+  assert.match(h.steps[2].text, /AI는 쓰지 않았어요/);
+});
