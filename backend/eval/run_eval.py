@@ -20,6 +20,8 @@ import argparse
 import asyncio
 import json
 import statistics
+import subprocess
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -28,6 +30,25 @@ from app.chaesan.core.engine import AnswerCard
 from app.chaesan.ingest.load import BACKEND_DIR
 
 DEFAULT = BACKEND_DIR / "eval" / "dev_questions.jsonl"
+FINAL_FILE = BACKEND_DIR / "eval" / "test_questions.jsonl"  # 시험용 60문항: --final로만 연다(사용자가 '시험'이라고 한 뒤 한 번만)
+FINAL_LOCK = BACKEND_DIR / "data" / "eval_final.lock"
+
+
+class FinalAlreadyRun(RuntimeError):
+    """시험용 문항은 이미 한 번 돌렸다. 두 번 돌리지 않는다(규칙 11)."""
+
+
+def acquire_final_lock(lock: Path = FINAL_LOCK, commit: str | None = None) -> None:
+    """시험을 시작하기 전에 잠금 파일을 만든다. 이미 있으면 멈춘다. 잠금에는 시각과 코드의 커밋 번호를 남긴다."""
+    if lock.exists():
+        raise FinalAlreadyRun(f"시험은 이미 실행했습니다({lock.name}). 다시 돌리지 않습니다.")
+    if commit is None:
+        commit = subprocess.run(  # noqa: S603 S607 (고정 명령, 인자 없음)
+            ["git", "rev-parse", "HEAD"], cwd=BACKEND_DIR, capture_output=True, text=True, check=False
+        ).stdout.strip()
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    lock.write_text(f"commit={commit}\nstarted={datetime.now().astimezone().isoformat(timespec='seconds')}\n", encoding="utf-8")
+
 
 
 def load_questions(path: Path) -> list[dict[str, Any]]:
@@ -162,10 +183,15 @@ def main() -> None:
     parser.add_argument("--file", type=Path, default=DEFAULT)
     parser.add_argument("--limit", type=int, default=None)
     parser.add_argument("--tag", default="", help="결과 파일 이름 뒤에 붙일 표시(같은 질문을 여러 번 돌릴 때)")
+    parser.add_argument("--final", action="store_true", help="시험용 60문항을 한 번만 돌린다(잠금 파일로 두 번째 실행을 막는다)")
     parser.add_argument("--regrade", type=Path, default=None, help="저장된 결과 파일을 모델 호출 없이 다시 채점")
     args = parser.parse_args()
     if args.regrade:
         regrade(args.regrade, args.file)
+        return
+    if args.final:
+        acquire_final_lock()
+        asyncio.run(main_async(FINAL_FILE, None, "final"))
         return
     asyncio.run(main_async(args.file, args.limit, args.tag))
 
