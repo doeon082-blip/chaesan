@@ -22,19 +22,19 @@ _DAYS: Final = ("월", "화", "수", "목", "금", "토", "일")
 
 SOURCE_HOLIDAY: Final = {
     "id": "15012690",
-    "name": "한국천문연구원 특일 정보",
+    "name": "한국천문연구원 특일 정보 (공공데이터포털)",
     "period": None,
     "url": "https://www.data.go.kr/data/15012690/openapi.do",
 }
 SOURCE_WEATHER: Final = {
     "id": "15084084",
-    "name": "기상청 단기예보 조회서비스",
+    "name": "기상청 단기예보 조회서비스 (공공데이터포털)",
     "period": None,
     "url": "https://www.data.go.kr/data/15084084/openapi.do",
 }
 SOURCE_MID: Final = {
     "id": "15059468",
-    "name": "기상청 중기예보 조회서비스",
+    "name": "기상청 중기예보 조회서비스 (공공데이터포털)",
     "period": None,
     "url": "https://www.data.go.kr/data/15059468/openapi.do",
 }
@@ -63,16 +63,16 @@ def holiday_answer(start: date, end: date, found: Sequence[Holiday]) -> str:
     if start == end:
         label = f"{start.month}월 {start.day}일({weekday(start)}요일)"
         if inside:
-            return f"{label}은 공휴일이에요: {inside[0].name}(한국천문연구원 특일 정보 기준)."
+            return f"{label}은 공휴일이에요: {inside[0].name}."
         weekend = " 주말이라 쉬는 날이긴 해요." if start.weekday() >= 5 else ""
-        return f"{label}은 한국천문연구원 특일 정보에 공휴일로 올라 있지 않아요.{weekend}"
+        return f"{label}은 공휴일이 아니에요.{weekend}"
     scope = (
         f"{start.year}년 {start.month}월"
         if (start.month, start.year) == (end.month, end.year)
         else f"{start.year}년 {start.month}월부터 {end.month}월까지"
     )
     if not inside:
-        return f"{scope}에는 한국천문연구원 특일 정보에 공휴일이 없어요."
+        return f"{scope}에는 공휴일이 없어요."
     items = ", ".join(f"{h.day.month}월 {h.day.day}일({weekday(h.day)}) {h.name}" for h in inside)
     return f"{scope} 공휴일은 {len(inside)}일이에요: {items}. 임시공휴일이나 대체공휴일은 지정되면 목록에 더해져요."
 
@@ -88,7 +88,7 @@ def weather_summary(day: date, hours: Sequence[WeatherHour]) -> tuple[str, list[
     rain = "비나 눈이 올 것으로 예보돼 있어요" if wet else "비나 눈 예보는 없어요"
     chance_text = f", 강수확률은 가장 높을 때 {chance}%" if chance is not None else ""
     text = (
-        f"{day.month}월 {day.day}일({weekday(day)}) 기상청 단기예보로는 "
+        f"{day.month}월 {day.day}일({weekday(day)})은 "
         f"기온이 {min(temps)}도에서 {max(temps)}도{chance_text}예요. "
         f"{rain}. {GRID_NOTE} 예보는 시간이 지나면 바뀔 수 있어요."
     )
@@ -110,7 +110,7 @@ def mid_summary(day: date, days: Sequence[MidDay]) -> tuple[str, list[dict[str, 
         parts.append(f"날씨는 '{found.sky}'")
     if not parts:
         return None
-    text = f"{day.month}월 {day.day}일({weekday(day)}) 기상청 중기예보로는 {', '.join(parts)}예요. {MID_NOTE}"
+    text = f"{day.month}월 {day.day}일({weekday(day)})은 {', '.join(parts)}예요. {MID_NOTE}"
     row: dict[str, int | str | None] = {
         "date": day.isoformat(),
         "temp_min": found.temp_min,
