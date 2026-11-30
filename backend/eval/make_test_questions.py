@@ -23,6 +23,7 @@ from app.chaesan.local.db import ro_uri
 
 RAW: Final = BACKEND_DIR / "eval" / "test_questions_raw.jsonl"
 OUT: Final = BACKEND_DIR / "eval" / "test_questions.jsonl"
+RANDOM: Final = BACKEND_DIR / "eval" / "test_questions_random.jsonl"  # C 세트(eval/make_random_questions.py, 씨앗값 20261201)
 
 # 기대 행동 -> 허용하는 답의 상태(run_eval의 expect_status)
 STATUS: Final[dict[str, list[str]]] = {
@@ -154,6 +155,7 @@ def build() -> list[dict[str, Any]]:
                 "typos": [],
                 "allowed_fixes": [],
                 "grading": grading,
+                "set": "A",
             }
         )
     return out
@@ -161,10 +163,13 @@ def build() -> list[dict[str, Any]]:
 
 def main() -> None:
     rows = build()
+    if RANDOM.is_file():  # C 세트(무작위 100문항)를 뒤에 붙인다. 보고할 때 set 칸으로 A와 C를 따로 센다
+        rows += [json.loads(line) for line in RANDOM.read_text(encoding="utf-8").splitlines() if line.strip()]
     OUT.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n", encoding="utf-8")
     tiers: dict[str, int] = {}
     for r in rows:
-        tiers[r["grading"]] = tiers.get(r["grading"], 0) + 1
+        key = f"{r['set']}:{r['grading']}"
+        tiers[key] = tiers.get(key, 0) + 1
     print(f"{len(rows)}문항 -> {OUT.name}", tiers)
 
 
