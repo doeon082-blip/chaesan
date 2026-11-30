@@ -12,7 +12,7 @@ from collections.abc import Sequence
 from datetime import date, timedelta
 from typing import Final
 
-from app.chaesan.core.ports import Holiday, WeatherHour
+from app.chaesan.core.ports import Holiday, MidDay, WeatherHour
 
 _HOLIDAY: Final = re.compile(r"공휴일|연휴|빨간\s*날|쉬는\s*날|대체\s*휴일")
 _WEATHER: Final = re.compile(r"날씨|기온|몇\s*도|비\s*(?:와|오|올)|눈\s*(?:와|오|올)|우산|강수|춥|추워|더워|덥")
@@ -32,6 +32,13 @@ SOURCE_WEATHER: Final = {
     "period": None,
     "url": "https://www.data.go.kr/data/15084084/openapi.do",
 }
+SOURCE_MID: Final = {
+    "id": "15059468",
+    "name": "기상청 중기예보 조회서비스",
+    "period": None,
+    "url": "https://www.data.go.kr/data/15059468/openapi.do",
+}
+MID_NOTE: Final = "서울 기준 중기예보라서 올림픽공원의 실제 날씨와 다를 수 있고, 시간이 지나면 바뀔 수 있어요."
 MSG_NO_FORECAST: Final = "기상청 단기예보는 오늘부터 3일 뒤까지만 있어요. 그 밖의 날씨는 알려 드릴 수 없어요."
 MSG_EXTERNAL_DOWN: Final = "지금은 공공데이터포털에서 값을 불러오지 못했어요. 잠시 뒤에 다시 물어봐 주세요."
 GRID_NOTE: Final = "송파구 기준 예보라서 올림픽공원의 실제 날씨와 조금 다를 수 있어요."
@@ -87,6 +94,36 @@ def weather_summary(day: date, hours: Sequence[WeatherHour]) -> tuple[str, list[
     )
     table = [{"hour": h.hour, "rain_chance": h.rain_chance, "temp": h.temp} for h in sorted(rows, key=lambda h: h.hour)]
     return text, table
+
+
+def mid_summary(day: date, days: Sequence[MidDay]) -> tuple[str, list[dict[str, int | str | None]]] | None:
+    """그날의 중기예보(최저, 최고 기온, 강수확률, 날씨 글)를 코드가 그대로 문장으로 만든다. 그날 값이 없으면 None."""
+    found = next((d for d in days if d.day == day), None)
+    if found is None:
+        return None
+    parts = []
+    if found.temp_min is not None and found.temp_max is not None:
+        parts.append(f"기온은 {found.temp_min}도에서 {found.temp_max}도")
+    if found.rain_chance is not None:
+        parts.append(f"강수확률은 {found.rain_chance}%")
+    if found.sky:
+        parts.append(f"날씨는 '{found.sky}'")
+    if not parts:
+        return None
+    text = f"{day.month}월 {day.day}일({weekday(day)}) 기상청 중기예보로는 {', '.join(parts)}예요. {MID_NOTE}"
+    row: dict[str, int | str | None] = {
+        "date": day.isoformat(),
+        "temp_min": found.temp_min,
+        "temp_max": found.temp_max,
+        "rain_chance": found.rain_chance,
+        "sky": found.sky,
+    }
+    return text, [row]
+
+
+def mid_days_ok(day: date, today: date) -> bool:
+    """단기예보(오늘부터 3일) 다음 날부터 10일 뒤까지가 중기예보 범위다."""
+    return today + timedelta(days=FORECAST_DAYS + 1) <= day <= today + timedelta(days=10)
 
 
 def weather_days_ok(day: date, today: date) -> bool:
