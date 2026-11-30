@@ -131,12 +131,14 @@ def pattern_sentence(
     error = f" 비슷한 기록으로 맞혀 보면 평균 오차는 약 {round(err * 100)}%였어요." if err is not None else ""
     if hour is not None and found is not None:
         body = (
-            f"{when}은 예보가 아니라 2025년 같은 요일 {hour}시의 평소 값으로 말씀드리면, {label}은 보통 {found.median:,}{unit}"
-            f"(대략 {found.low:,}~{found.high:,}{unit})이에요."
+            f"{when} {hour}시에는 {label}이 보통 {found.median:,}{unit}(대략 {found.low:,}~{found.high:,}{unit})일 거예요. "
+            "예보가 아니라 2025년 같은 요일, 같은 시간대 기록으로 계산한 평소 값이에요."
         )
     elif peaks:
         top = ", ".join(f"{h}시 {t.median:,}{unit}" for h, t in peaks)
-        body = f"{when}은 예보가 아니라 2025년 같은 요일의 평소 값으로 보면 {label}이 가장 많은 시각은 {top} 순이에요."
+        body = (
+            f"{when}에는 {label}이 {top} 순으로 많은 편일 거예요. 예보가 아니라 2025년 같은 요일 기록으로 계산한 평소 값이에요."
+        )
     else:
         return ""
     return f"{body}{error} 행사나 날씨는 반영하지 못해요."
@@ -155,7 +157,7 @@ def climate_sentence(day: date, temps: Sequence[float]) -> str:
     if len(temps) < 30:
         return ""
     return (
-        f"{day.month}월 {day.day}일은 기상청 단기예보 기간(오늘부터 3일)이 아니라 예보가 없어요. "
+        f"{day.month}월 {day.day}일은 아직 예보가 나오지 않는 먼 날이에요. "
         f"참고로 2025년 같은 시기(앞뒤 3일) 올림픽공원의 기온은 평균 {round(statistics.mean(temps))}도"
         f"(최저 {round(min(temps))}도, 최고 {round(max(temps))}도)였어요. "
         "예보가 아니라 지난해 기록이고, 기록이 1년뿐이라 평년이라고 하기에는 부족해요."
