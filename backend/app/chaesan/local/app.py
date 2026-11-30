@@ -48,6 +48,7 @@ from app.chaesan.local.demand import DEMAND_PATH, JsonlDemandSink, read_records
 from app.chaesan.local.limits import DailyBudget, estimate_neurons
 from app.chaesan.local.live_parking import make_live_source
 from app.chaesan.local.llm import make_llm
+from app.chaesan.local.public_api import make_holiday_source, make_weather_source
 from app.chaesan.local.ratelimit import MAX_BODY_BYTES, RateLimitMiddleware, client_ip
 from app.chaesan.local.usage_log import FileUsageLog, Pseudonymizer, UsageSink, build_event
 
@@ -204,6 +205,8 @@ def build_engine(
         # 개발용 검사, 스모크는 실제 시민 수요 통계에 섞이지 않게 끈다
         sink=JsonlDemandSink() if record_demand else None,
         live_source=make_live_source(),  # KSPO_PARKING_API_KEY가 있을 때만 실시간 주차 질문에 답한다
+        holiday_source=make_holiday_source(),  # DATA_GO_KR_KEY가 있을 때만 공휴일, 날씨 질문에 답한다
+        weather_source=make_weather_source(),
     )
 
 
