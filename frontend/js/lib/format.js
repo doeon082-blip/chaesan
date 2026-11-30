@@ -2,7 +2,7 @@
 
 // 큰 정수에만 쉼표를 넣는다. 연도(2024)·시각·번호는 쉼표가 붙으면 틀려 보이므로 열 이름으로 제외한다.
 const NO_COMMA_COLUMN = /(^|_)(id|no|code|year|month|day|hour|date|zip)(_|$)|번호|코드|연도|년도|시각|일자/i;
-const COMMA_FROM = 10000;
+const COMMA_FROM = 1000;
 
 /** 0~23시를 사람이 읽는 12시간 표기로(0시 오전 12시, 12시 오후 12시). 범위 밖이면 null. */
 export function hourLabel(hour) {
