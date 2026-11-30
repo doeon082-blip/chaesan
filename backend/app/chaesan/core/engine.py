@@ -16,11 +16,11 @@ import re
 import time
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass, field
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Any, Final, Literal
 
-from app.chaesan.core import chat, demand, forecast, guard, josa, keywords, smalltalk
+from app.chaesan.core import chat, demand, forecast, guard, josa, keywords, live, smalltalk
 from app.chaesan.core.answer import (
     ANSWER_SCHEMA,
     NO_BODY_BADGE,
@@ -69,7 +69,7 @@ from app.chaesan.core.planner import (
     rank_cards,
     schema_lines,
 )
-from app.chaesan.core.ports import DB, LLM, Clock, DemandSink, LLMError
+from app.chaesan.core.ports import DB, LLM, Clock, DemandSink, LiveSource, LLMError
 from app.chaesan.core.search import Hit, SearchResult, boosted_sources, list_docs_in_period, search_docs, squash_text
 from app.chaesan.core.sql_guard import SqlRejected, validate_sql
 from app.chaesan.core.when import Prefer, When, parse_when
@@ -122,6 +122,7 @@ def unknown_card(ranking: Ranking | None, notes: list[str], text: str | None = N
 
 NO_AI_BADGE: Final = "AI 없이 찾은 결과"
 FORECAST_BADGE: Final = "예측값: 과거 기록으로 계산"
+LIVE_BADGE: Final = "실시간 값: 저장하지 않음"
 MSG_FUTURE: Final = (
     "내일이나 모레처럼 앞으로의 날짜는 예보 자료가 있어야 알려 드릴 수 있는데, 아직 연결하지 못했어요. "
     "대신 지난 기록으로는 답해 드릴 수 있어요(연결 예정으로 기록해 둘게요)."
@@ -175,6 +176,7 @@ class _Ctx:
     llm_ms: list[int] = field(default_factory=list)  # AI 호출 한 번마다 걸린 시간(밀리초): 느린 응답이 AI 탓인지 가르는 용도
     ai_failed: bool = False  # AI 서버 오류로 코드 전용 경로로 넘어왔는가(하루 한도 초과와 구분한다)
     quota: bool = False  # 그 오류가 사용량 한도(HTTP 429)였는가
+    live: bool = False  # 실시간 값으로 답했는가(저장하면 안 되는 답)
     forecast: bool = False  # 코드가 예측한 답인가(화면에서 예측 표시)
     ai_written: bool = False  # 답 문장을 AI가 썼는가(숫자 대조까지 통과한 설명만 True, 대체 문장이면 False)
     no_ai: bool = False  # True면 AI를 부르지 않고 코드로만 답한다(하루 한도 초과·AI 서버 오류 때)
@@ -232,7 +234,9 @@ class Engine:
         vocab: Vocab,
         sink: DemandSink | None = None,
         corrector: Corrector | None = None,
+        live_source: LiveSource | None = None,
     ) -> None:
+        self._live = live_source
         self._db, self._llm, self._clock, self._catalog, self._sink = db, llm, clock, catalog, sink
         self._corrector = corrector or Corrector(vocab)
         self._weights = {c.id: c.weight for c in catalog.cards.values()}
@@ -310,6 +314,7 @@ class Engine:
             "no_ai": ctx.no_ai,
             "ai_written": ctx.ai_written,
             "forecast": ctx.forecast,
+            "live": ctx.live,
         }
         return card
 
@@ -335,6 +340,8 @@ class Engine:
             asks = [s.describe() for s in fixed.suggestions]
             return AnswerCard("clarify", " ".join(asks), corrections=notes, suggestions=asks)
         q = fixed.text
+        if self._live is not None and live.is_live_parking_question(q):
+            return await self._live_parking(now, notes, ctx)
         ranking = rank_cards(q, self._catalog)
 
         if ranking.planned and not any(c.direct for c in ranking.candidates):
@@ -533,6 +540,33 @@ class Engine:
             return None
         ctx.ai_written = True
         return AnswerCard("chat", reply, corrections=notes)  # 이어 물을 질문은 화면의 이어서 물어볼 질문 줄이 보여 준다
+
+    async def _live_parking(self, now: datetime, notes: list[str], ctx: _Ctx) -> AnswerCard:
+        """지금 주차 대수를 묻는 질문: 공개 API 값을 코드가 그대로 전한다(AI 없음, 값은 저장하지 않는다)."""
+        ctx.live, ctx.intent, ctx.plan_ok = True, "data", True
+        reading = await self._live.parked_now() if self._live is not None else None
+        if reading is None:
+            return AnswerCard("info", live.MSG_LIVE_DOWN, corrections=notes)
+        hhmm = now.strftime("%H:%M")
+        card = AnswerCard(
+            "answered",
+            live.live_parking_answer(reading.parked, hhmm),
+            "table",
+            [{"checked_at": hhmm, "parked": reading.parked}],
+            sources=[{"id": live.SOURCE_ID, "name": live.SOURCE_NAME, "period": None, "url": live.SOURCE_URL}],
+            badges=[LIVE_BADGE],
+            corrections=notes,
+            column_labels={"checked_at": "확인 시각", "parked": "주차 대수"},
+        )
+        card.how = {
+            "datasets": [live.SOURCE_NAME],
+            "kind": "live",
+            "found": 1,
+            "ai_wrote": False,
+            "numbers_ok": True,
+            "ai_calls": 0,
+        }
+        return card
 
     async def _forecast_answer(
         self, q: str, today: date, when: When | None, top: Card | None, notes: list[str], ctx: _Ctx
