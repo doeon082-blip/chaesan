@@ -8,7 +8,7 @@ D1 바인딩이 비동기라서 세 어댑터 모두 async로 통일한다.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any, Protocol
 
 
@@ -46,6 +46,37 @@ class LiveReading:
 class LiveSource(Protocol):
     async def parked_now(self) -> LiveReading | None:
         """지금의 주차 대수. 불러오지 못하거나 모양이 이상하면 None(엔진이 안내 문장을 낸다)."""
+        ...
+
+
+@dataclass(frozen=True, slots=True)
+class Holiday:
+    """한국천문연구원 특일 정보의 공휴일 하나(날짜와 이름)."""
+
+    day: date
+    name: str
+
+
+class HolidaySource(Protocol):
+    async def holidays(self, year: int, month: int) -> list[Holiday] | None:
+        """그 달의 공휴일(없으면 빈 목록). 불러오지 못하면 None."""
+        ...
+
+
+@dataclass(frozen=True, slots=True)
+class WeatherHour:
+    """기상청 단기예보의 한 시각: 기온(도), 강수확률(%), 강수 형태 코드(0 없음, 1 비, 2 비나 눈, 3 눈, 4 소나기)."""
+
+    day: date
+    hour: int
+    temp: int | None
+    rain_chance: int | None
+    precipitation: int | None
+
+
+class WeatherSource(Protocol):
+    async def forecast(self, now: datetime) -> list[WeatherHour] | None:
+        """지금 시점의 단기예보(앞으로 며칠, 시간별). 불러오지 못하면 None."""
         ...
 
 
