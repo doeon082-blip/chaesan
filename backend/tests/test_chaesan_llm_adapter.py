@@ -157,3 +157,123 @@ def test_make_llm_selects_by_environment(monkeypatch: pytest.MonkeyPatch) -> Non
     monkeypatch.setenv("CLOUDFLARE_ACCOUNT_ID", "")
     with pytest.raises(ValueError, match="CLOUDFLARE_ACCOUNT_ID"):  # 설정이 비면 조용히 넘어가지 않고 시작할 때 멈춘다
         make_llm()
+
+
+# --------------------------------------------------------------------------- 범용 어댑터와 제공자 넘기기
+
+
+class _Fake:
+    def __init__(self, label: str, *, fail: str | None = None) -> None:
+        self.label = label
+        self.fail = fail
+        self.calls = 0
+
+    async def chat_json(self, system: str, user: str, schema: Any, *, max_tokens: int, temperature: float) -> Any:
+        from app.chaesan.core.ports import LLMError, LLMResult
+
+        self.calls += 1
+        if self.fail:
+            raise LLMError("x", quota=self.fail == "quota")
+        return LLMResult("{}", 1, 1)
+
+
+def _run(coro: Any) -> Any:
+    import asyncio
+
+    return asyncio.run(coro)
+
+
+def _call(llm: Any) -> Any:
+    return _run(llm.chat_json("s", "u", {}, max_tokens=10, temperature=0))
+
+
+def test_fallback_moves_to_next_provider_on_quota_and_remembers_who_answered() -> None:
+    from app.chaesan.local.llm import FallbackLLM
+
+    a, b = _Fake("a", fail="quota"), _Fake("b")
+    chain = FallbackLLM([a, b])
+    assert _call(chain).text == "{}" and chain.label == "b"
+    assert (a.calls, b.calls) == (1, 1)
+    _call(chain)  # a는 쉬는 중이라 건너뛴다(실패를 매번 기다리지 않는다)
+    assert (a.calls, b.calls) == (1, 2)
+
+
+def test_fallback_retries_a_resting_provider_after_the_cooldown() -> None:
+    from app.chaesan.local.llm import FallbackLLM
+
+    now = [0.0]
+    a, b = _Fake("a", fail="quota"), _Fake("b")
+    chain = FallbackLLM([a, b], clock=lambda: now[0], cooldown_s=100)
+    _call(chain)
+    now[0] = 101.0
+    a.fail = None  # 한도가 풀렸다
+    _call(chain)
+    assert chain.label == "a" and a.calls == 2
+
+
+def test_fallback_error_is_quota_only_when_every_provider_hit_the_quota() -> None:
+    from app.chaesan.core.ports import LLMError
+    from app.chaesan.local.llm import FallbackLLM
+
+    both = FallbackLLM([_Fake("a", fail="quota"), _Fake("b", fail="quota")])
+    with pytest.raises(LLMError) as e1:
+        _call(both)
+    assert e1.value.quota is True
+    mixed = FallbackLLM([_Fake("a", fail="quota"), _Fake("b", fail="down")])
+    with pytest.raises(LLMError) as e2:
+        _call(mixed)
+    assert e2.value.quota is False
+    again = FallbackLLM([_Fake("a", fail="down")])
+    with pytest.raises(LLMError):
+        _call(again)
+    with pytest.raises(LLMError):
+        _call(again)  # 모두 쉬는 중이어도 처음부터 다시 시도한다(영원히 막히지 않는다)
+
+
+def test_openai_compat_validates_settings_and_hides_the_key() -> None:
+    from app.chaesan.local.llm import OpenAICompatLLM
+
+    with pytest.raises(ValueError, match="https"):
+        OpenAICompatLLM("http://api.example.com/v1", "k", "model-a")
+    with pytest.raises(ValueError, match="KEY"):
+        OpenAICompatLLM("https://api.example.com/v1", "", "model-a")
+    with pytest.raises(ValueError, match="MODEL"):
+        OpenAICompatLLM("https://api.example.com/v1", "k", "bad model!")
+    ok = OpenAICompatLLM("https://api.example.com/v1/", "SECRET-KEY-123", "vendor/model-a")
+    assert "SECRET" not in repr(ok) and ok.label == "openai_compat:vendor/model-a"
+
+
+def test_openai_compat_calls_chat_completions_with_bearer_and_json_schema() -> None:
+    from app.chaesan.local.llm import OpenAICompatLLM
+
+    seen: dict[str, Any] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["url"] = str(request.url)
+        seen["auth"] = request.headers["authorization"]
+        seen["body"] = json.loads(request.content)
+        return httpx.Response(
+            200, json={"choices": [{"message": {"content": '{"a":1}'}}], "usage": {"prompt_tokens": 3, "completion_tokens": 2}}
+        )
+
+    llm = OpenAICompatLLM("https://api.example.com/v1", "K", "m1", transport=httpx.MockTransport(handler))
+    res = _call(llm)
+    assert seen["url"] == "https://api.example.com/v1/chat/completions" and seen["auth"] == "Bearer K"
+    assert seen["body"]["response_format"]["type"] == "json_schema" and (res.input_tokens, res.output_tokens) == (3, 2)
+
+
+def test_make_llm_builds_the_chain_from_settings(monkeypatch: Any) -> None:
+    from app.chaesan.local import llm as mod
+
+    monkeypatch.setenv("LLM_PROVIDER", "ollama")
+    monkeypatch.delenv("LLM_FALLBACKS", raising=False)
+    assert isinstance(mod.make_llm(), mod.OllamaLLM)  # 대체가 없으면 예전과 같다
+    monkeypatch.setenv("LLM_FALLBACKS", "ollama, openai_compat")
+    monkeypatch.setenv("OPENAI_COMPAT_BASE_URL", "https://api.example.com/v1")
+    monkeypatch.setenv("OPENAI_COMPAT_API_KEY", "k")
+    monkeypatch.setenv("OPENAI_COMPAT_MODEL", "m1")
+    chain = mod.make_llm()
+    assert isinstance(chain, mod.FallbackLLM) and chain.label.startswith("ollama:")  # 같은 이름 중복은 한 번만
+    monkeypatch.setenv("LLM_FALLBACKS", "nope")
+    with pytest.raises(ValueError, match="LLM_FALLBACKS"):
+        mod.make_llm()
