@@ -162,14 +162,14 @@ def test_wrong_number_is_removed_and_table_kept(env: SimpleNamespace) -> None:
     assert card.status == "answered"
     assert card.unsupported_numbers == ["9,999"]
     assert "9,999" not in card.answer
-    assert card.answer.startswith("조회한 결과 3행을 표로")  # 숫자 없는 대체 답
+    assert card.answer.startswith("관련 자료 3건을 표로")  # 숫자 없는 대체 답
     assert len(card.evidence_rows) == 3  # 근거 표는 그대로
 
 
 @pytest.mark.parametrize("text", ["이십 명이 왔어요", "삼백 건이에요", "열 명 정도예요"])
 def test_hangul_numbers_are_replaced(env: SimpleNamespace, text: str) -> None:
     card = run(make(env, ScriptedLLM(plan(card_ids=["15133891"], sql=TENNIS_SQL), {"answer": text})).ask(TENNIS_Q))
-    assert card.answer.startswith("조회한 결과")
+    assert card.answer.startswith("관련 자료")
     assert card.meta["hangul_number"] is True
 
 
@@ -387,7 +387,7 @@ def test_explanation_failure_still_returns_evidence(env: SimpleNamespace) -> Non
     llm = ScriptedLLM(plan(card_ids=["15133891"], sql=TENNIS_SQL), "이건 JSON이 아니다")
     card = run(make(env, llm).ask(TENNIS_Q))
     assert card.status == "answered"
-    assert card.answer.startswith("조회한 결과 3행을")
+    assert card.answer.startswith("관련 자료 3건을")
     assert len(card.evidence_rows) == 3
 
 
@@ -939,3 +939,18 @@ def test_headline_only_answer_has_no_parts(env: SimpleNamespace) -> None:
     llm = ScriptedLLM(plan(card_ids=["15133891"], sql=TENNIS_SQL), {"answer": f"{month}에 {users:,}명으로 가장 많았어요."})
     card = run(make(env, llm).ask(TENNIS_Q))
     assert card.parts == {}  # 옛 모양 답은 나눌 것이 없다
+
+
+def test_ratio_from_a_reviewed_caveat_is_allowed_but_invented_ratio_is_not(env: SimpleNamespace) -> None:
+    """주의점(사람이 확인한 문장)에 있는 '30배'는 말해도 되고, 코드가 계산하지 않은 배율은 행 값과 우연히 같아도 막는다."""
+    month, users = _top_tennis(env)
+    base = {"points": [], "note": "", "answers_question": True}
+    ok = ScriptedLLM(
+        plan(card_ids=["15133891"], sql=TENNIS_SQL),
+        {**base, "headline": f"{month}에 {users:,}명이고 일일입장이 30배 넘게 많아요."},
+    )
+    bad = ScriptedLLM(
+        plan(card_ids=["15133891"], sql=TENNIS_SQL), {**base, "headline": f"{month}에 {users:,}명으로 약 7배 많아요."}
+    )
+    assert run(make(env, ok).ask(TENNIS_Q)).meta["ai_written"] is True
+    assert run(make(env, bad).ask(TENNIS_Q)).meta["ai_written"] is False
