@@ -5,7 +5,8 @@ import { dayOf, formatCell, isNumeric } from "../js/lib/format.js";
 
 test("큰 정수에만 쉼표, 연도·시각·번호 열은 그대로", () => {
   assert.equal(formatCell("users", 215528), "215,528");
-  assert.equal(formatCell("users", 9999), "9999");
+  assert.equal(formatCell("users", 999), "999");
+  assert.equal(formatCell("users", 7970), "7,970"); // 천 단위부터 쉼표(2026-11-30: 읽기 쉽게)
   assert.equal(formatCell("year", 2024), "2024");
   assert.equal(formatCell("data_id", 15133891), "15133891");
   assert.equal(formatCell("total", -120000), "-120,000");
