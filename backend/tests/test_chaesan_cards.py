@@ -56,7 +56,7 @@ def _q(db_path: Path, sql: str) -> list[tuple[Any, ...]]:
 @needs_data
 def test_card_counts_and_groups(cards: dict[str, dict[str, Any]]) -> None:
     loaded = [c for c in cards.values() if c["loaded"]]
-    assert len(loaded) == 31 and {c["id"] for c in loaded} == set(META) | {"history"}  # 파일 30 + 연혁
+    assert len(loaded) == 32 and {c["id"] for c in loaded} == set(META) | {"history"}  # 파일 31 + 연혁
     assert all(c["kind"] == "api" for c in cards.values() if not c["loaded"])
     assert 8 <= len(GROUPS) <= 10
     for gid, g in GROUPS.items():
@@ -87,7 +87,7 @@ def test_unconnected_api_cards_have_no_invented_facts(cards: dict[str, dict[str,
 def test_catalog_loads_written_cards(cards: dict[str, dict[str, Any]], tmp_path: Path) -> None:
     write_cards(list(cards.values()), tmp_path)
     cat = load_catalog(tmp_path)
-    assert len(cat.cards) == 58 and len(list(cat.loaded())) == 31
+    assert len(cat.cards) == 59 and len(list(cat.loaded())) == 32
     assert cat.get("15138735").tables == ("s_parking_hourly",)  # 서비스에서는 큰 원본 대신 집계 표
     assert cat.get("15101610").tables == ("t_15101610",)
     assert all(len(cat.in_group(g)) >= 1 for g in cat.groups)
@@ -169,6 +169,17 @@ def test_monthly_parking_period_and_history(cards: dict[str, dict[str, Any]]) ->
         ("SELECT cars FROM t_15131671 WHERE lot='올림픽공원' AND year=2024 AND month=7", 59808),
         ("SELECT SUM(entries) FROM s_parking_hourly WHERE date LIKE '2024-07-%'", 215528),
         ("SELECT ROUND(215528.0 / (SELECT cars FROM t_15131671 WHERE lot='올림픽공원' AND year=2024 AND month=7), 1)", 3.6),
+        # 15164822 연계 데이터(카드 주의점의 숫자를 데이터로 다시 확인한다)
+        ("SELECT COUNT(*) FROM t_15164822", 7803),
+        ("SELECT COUNT(DISTINCT obs_date) FROM t_15164822", 358),
+        ("SELECT COUNT(*) FROM (SELECT 1 FROM t_15164822 GROUP BY obs_date HAVING COUNT(*) = 24)", 304),
+        ("SELECT ROUND(AVG(parked)) FROM t_15164822 WHERE obs_date LIKE '2025-08-%'", 318),
+        ("SELECT ROUND(AVG(parked)) FROM t_15164822 WHERE obs_date LIKE '2025-09-%'", 313),
+        ("SELECT COUNT(*) FROM t_15164822 WHERE obs_date LIKE '2025-11-%'", 281),
+        ("SELECT COUNT(*) FROM t_15164822 WHERE obs_date LIKE '2025-12-%'", 257),
+        ("SELECT SUM(parked) FROM t_15164822 WHERE obs_date LIKE '2025-07-%'", 942596),
+        ("SELECT cars FROM t_15131671 WHERE lot='올림픽공원' AND year=2025 AND month=7", 68505),
+        ("SELECT COUNT(*) FROM t_15164822 WHERE rain_mm IS NULL", 6692),
         # 그 밖의 숫자
         ("SELECT COUNT(*) FROM t_15090715 WHERE end_date > '2027-12-31'", 9),
         ("SELECT COUNT(*) FROM t_15090715 WHERE file_url IS NULL", 74),
