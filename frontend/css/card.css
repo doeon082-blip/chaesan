@@ -62,3 +62,14 @@
 .source-line { font-size: 0.85rem; line-height: 1.5; color: var(--faint); margin: -4px 0 12px; overflow-wrap: anywhere; }
 .source-line a { color: inherit; text-decoration: underline; }
 .source-label { font-weight: 600; }
+
+/* 이 답은 이렇게 만들었어요: AI가 한 일과 코드가 한 일을 구분해 보인다 */
+.how { margin-top: 10px; font-size: .88rem; color: var(--sub); }
+.how summary { cursor: pointer; font-weight: 600; }
+.how-steps { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 6px; }
+.how-steps li { display: flex; gap: 8px; align-items: baseline; line-height: 1.5; }
+.who { flex: none; font-size: .72rem; font-weight: 700; padding: 1px 7px; border-radius: 999px; }
+.who-ai { background: var(--brand-soft); color: var(--brand); }
+.who-code { background: var(--line); color: var(--ink); }
+.how-sql { margin: 6px 0; padding: 8px 10px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; font-size: .8rem; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-all; }
+.how-foot { margin: 6px 0 0; font-size: .8rem; }
