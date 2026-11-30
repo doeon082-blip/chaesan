@@ -17,9 +17,10 @@ import time
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass, field
 from datetime import date
+from decimal import Decimal
 from typing import Any, Final, Literal
 
-from app.chaesan.core import chat, demand, guard, josa, keywords, smalltalk
+from app.chaesan.core import chat, demand, forecast, guard, josa, keywords, smalltalk
 from app.chaesan.core.answer import (
     ANSWER_SCHEMA,
     NO_BODY_BADGE,
@@ -53,6 +54,7 @@ from app.chaesan.core.config import (
 )
 from app.chaesan.core.correct import Corrector, Vocab
 from app.chaesan.core.dates import period_end
+from app.chaesan.core.forecast_specs import FORECAST_SPECS
 from app.chaesan.core.planner import (
     GENERIC,
     INTENTS,
@@ -119,6 +121,7 @@ def unknown_card(ranking: Ranking | None, notes: list[str], text: str | None = N
 
 
 NO_AI_BADGE: Final = "AI 없이 찾은 결과"
+FORECAST_BADGE: Final = "예측값: 과거 기록으로 계산"
 MSG_FUTURE: Final = (
     "내일이나 모레처럼 앞으로의 날짜는 예보 자료가 있어야 알려 드릴 수 있는데, 아직 연결하지 못했어요. "
     "대신 지난 기록으로는 답해 드릴 수 있어요(연결 예정으로 기록해 둘게요)."
@@ -172,6 +175,7 @@ class _Ctx:
     llm_ms: list[int] = field(default_factory=list)  # AI 호출 한 번마다 걸린 시간(밀리초): 느린 응답이 AI 탓인지 가르는 용도
     ai_failed: bool = False  # AI 서버 오류로 코드 전용 경로로 넘어왔는가(하루 한도 초과와 구분한다)
     quota: bool = False  # 그 오류가 사용량 한도(HTTP 429)였는가
+    forecast: bool = False  # 코드가 예측한 답인가(화면에서 예측 표시)
     ai_written: bool = False  # 답 문장을 AI가 썼는가(숫자 대조까지 통과한 설명만 True, 대체 문장이면 False)
     no_ai: bool = False  # True면 AI를 부르지 않고 코드로만 답한다(하루 한도 초과·AI 서버 오류 때)
     intent: str = "unknown"
@@ -190,6 +194,10 @@ class _Evidence:
     first_date: str | None = None
     last_date: str | None = None
     capped: bool = False
+    forecast_lines: list[str] = field(default_factory=list)  # 예측 근거를 설명 AI에게 알리는 줄(코드가 만든다)
+    fallback_text: str = ""  # AI가 없거나 숫자 대조에 걸렸을 때 쓰는 코드 문장(예측 답용)
+    extra_numbers: list[int] = field(default_factory=list)  # 코드가 계산한 값이라 답에 말해도 되는 숫자(검증 오차 등)
+    how_extra: dict[str, Any] = field(default_factory=dict)
 
     @property
     def kind(self) -> Literal["table", "documents", "none"]:
@@ -301,6 +309,7 @@ class Engine:
             "hangul_number": ctx.hangul_number,
             "no_ai": ctx.no_ai,
             "ai_written": ctx.ai_written,
+            "forecast": ctx.forecast,
         }
         return card
 
@@ -343,6 +352,9 @@ class Engine:
         when = parse_when(q, today, data_range, prefer)
         if when is not None and when.conflict:
             return AnswerCard("clarify", MSG_CONFLICT, corrections=notes)
+        predicted = await self._forecast_answer(q, today, when, None if ranking.fallback else top, notes, ctx)
+        if predicted is not None:
+            return predicted
         if when is not None and when.future and top is not None and top.group in FORECAST_GROUPS:
             await self._record(now, "planned_api", "unknown", ranking, q, [])
             return AnswerCard("planned", MSG_FUTURE, corrections=notes)
@@ -522,6 +534,84 @@ class Engine:
         ctx.ai_written = True
         return AnswerCard("chat", reply, corrections=notes)  # 이어 물을 질문은 화면의 이어서 물어볼 질문 줄이 보여 준다
 
+    async def _forecast_answer(
+        self, q: str, today: date, when: When | None, top: Card | None, notes: list[str], ctx: _Ctx
+    ) -> AnswerCard | None:
+        """자료 기록이 끝난 뒤의 달(내년, 다음 달 등)을 묻는 월별 자료 질문이면, 코드가 과거 기록으로 예측하고 설명만 AI가 한다.
+        예측할 수 없으면(None) 원래 흐름으로 간다: 요일 조건, 하루 단위, 기록이 짧은 자료, 24개월보다 먼 미래."""
+        spec = FORECAST_SPECS.get(top.id) if top is not None else None
+        if spec is None or top is None or when is None or when.start is None or when.end is None or when.weekdays:
+            return None
+        if (when.end - when.start).days < 27:  # 월별 자료라 하루, 한 주는 예측하지 않는다('내일'은 예보가 필요한 질문)
+            return None
+        targets: list[tuple[int, int]] = []
+        cur = date(when.start.year, when.start.month, 1)
+        while cur <= when.end and len(targets) < 12:
+            targets.append((cur.year, cur.month))
+            cur = date(cur.year + (cur.month == 12), cur.month % 12 + 1, 1)
+        rows: list[dict[str, Any]] = []
+        results: list[tuple[str, forecast.ForecastResult]] = []
+        for name, sql in spec.queries(q):
+            try:
+                res = await self._db.query(sql)  # 고정 SQL(질문 글자가 들어가지 않는다)
+            except Exception as exc:
+                logger.warning("chaesan forecast query failed: %s", type(exc).__name__)
+                return None
+            ctx.rows_read += res.rows_read
+            series = [spec.parse(r) for r in res.rows]
+            last = max(((y, m) for y, m, _ in series), default=None)
+            if last is None or (targets[0][0], targets[0][1]) <= last:
+                return None  # 기록이 있는 달이 섞여 있으면 예측이 아니라 기록으로 답한다
+            result = forecast.forecast_months(series, targets)
+            if result is None:
+                return None
+            results.append((name, result))
+            for p in result.points:
+                row: dict[str, Any] = {spec.group_column: name} if spec.group_column else {}
+                row.update({"month": f"{p.year}-{p.month:02d}", "low": p.low, "high": p.high, "forecast": p.value})
+                rows.append(row)
+        if not rows:
+            return None
+        ev = _Evidence(rows=rows, cards=[top])
+        first = results[0][1]
+        ev.fallback_text = " ".join(forecast.forecast_sentence(f"{n} {spec.noun}", spec.unit, r) for n, r in results)
+        reliable = all(r.reliable for _, r in results)
+        ev.forecast_lines = [
+            f"[예측] 아래 값은 {spec.history_text}으로 코드가 계산한 예측이며, 실제로 일어난 일이 아니다. "
+            "사실처럼 말하지 않고 '예측'이라고 말한다.",
+            "[예측] 열 설명: low=낮은 쪽 값, high=높은 쪽 값, forecast=예측 값. "
+            "세 통계 모델(작년 같은 달, 계절 평균, 감쇠 추세)의 평균이다.",
+            "[예측] 마지막 12개월을 가려 놓고 맞혀 본 평균 오차는 "
+            + ", ".join(f"{n} {round(r.mape * 100)}%" for n, r in results)
+            + "이다. "
+            + ("오차가 작아 참고할 만하다고 말해도 된다." if reliable else "오차가 커서 '참고용'이라고 꼭 말한다."),
+            f"[예측] 질문한 기간은 {when.label}이고 {first.last[0]}년 {first.last[1]}월까지의 "
+            f"실제 기록 {first.n_history}개월을 썼다.",
+        ]
+        ev.extra_numbers = [
+            forecast.BACKTEST_MONTHS,
+            *(round(r.mape * 100) for _, r in results),
+            *(r.n_history for _, r in results),
+        ]
+        ev.how_extra = {
+            "kind": "forecast",
+            "history_months": first.n_history,
+            "mape_percent": round(first.mape * 100),
+            "reliable": reliable,
+        }
+        ctx.intent, ctx.plan_ok = "data", True
+        card = await self._finish(q, today, when, ev, notes, ctx)
+        card.column_labels = {
+            "lot": "장소",
+            "member_type": "구분",
+            "month": "월",
+            "low": "낮은 쪽",
+            "high": "높은 쪽",
+            "forecast": f"예측 {spec.noun}",
+        }
+        ctx.forecast = True
+        return card
+
     async def _ask_without_ai(
         self, q: str, today: date, when: When | None, ranking: Ranking, notes: list[str], ctx: _Ctx
     ) -> AnswerCard:
@@ -640,7 +730,7 @@ class Engine:
 
     @staticmethod
     def _evidence_lines(ev: _Evidence, names: Mapping[str, str]) -> list[str]:
-        lines: list[str] = []
+        lines: list[str] = list(ev.forecast_lines)
         if ev.hits:
             note = " (검색 후보 상한에 걸려 일부일 수 있어요)" if ev.capped else ""
             lines.append(
@@ -676,7 +766,7 @@ class Engine:
         caveats = [cv for c in ev.cards[:1] for cv in c.caveats]
         count = len(ev.rows) if ev.rows else len(ev.hits)
         unsupported: list[str] = []
-        answer = fallback_answer("table" if ev.rows else "documents", count, ev.first_date, ev.last_date)
+        answer = ev.fallback_text or fallback_answer("table" if ev.rows else "documents", count, ev.first_date, ev.last_date)
         parts: dict[str, Any] = {}
         try:
             data = await self._llm_json(
@@ -708,6 +798,7 @@ class Engine:
                         "shown_rows": min(len(ev.rows), EVIDENCE_ROWS_FOR_LLM),
                     },
                     {"first": ev.first_date, "last": ev.last_date},
+                    {"forecast_numbers": [str(n) for n in ev.extra_numbers]},
                     {"periods": [f"{c.period_start}~{c.period_end}" for c in ev.cards]},
                     {"when": [str(when.start), str(when.end)] if when and when.start else []},
                     {"summary": [str(n) for n in summarize_table(ev.rows, capped=len(ev.rows) >= SQL_ROW_LIMIT)[1]]},
@@ -719,7 +810,10 @@ class Engine:
                 unsupported = find_unsupported_numbers(text, allowed)
                 # 배·% 같은 견준 값은 코드가 계산한 값과 사람이 확인한 주의점 속 숫자만 허용한다
                 caveat_values = [v for _, v in numbers_in(" ".join(c[:120] for c in caveats[:3]))]
-                summary_nums = summarize_table(ev.rows, capped=len(ev.rows) >= SQL_ROW_LIMIT)[1]
+                summary_nums = [
+                    *summarize_table(ev.rows, capped=len(ev.rows) >= SQL_ROW_LIMIT)[1],
+                    *map(Decimal, ev.extra_numbers),
+                ]
                 unsupported += [d for d in unsupported_derived(text, [*summary_nums, *caveat_values]) if d not in unsupported]
                 ctx.hangul_number = has_hangul_number(text)
                 if not unsupported and not ctx.hangul_number:
@@ -754,6 +848,8 @@ class Engine:
         ]
         card = AnswerCard("answered", answer, ev.kind, ev.rows, docs, sources, badges, notes, [], unsupported)
         card.parts = parts
+        if ev.how_extra:
+            card.badges.append(FORECAST_BADGE)
         card.how = {
             "datasets": [c.name for c in ev.cards],
             "sql": ev.sql or "",  # 코드가 검사하고 읽기 전용으로 실행한 조회문(AI가 짠 것)
@@ -762,6 +858,7 @@ class Engine:
             "ai_wrote": ctx.ai_written,  # 답 문장을 AI가 썼고 숫자 대조까지 통과했는가
             "numbers_ok": not unsupported,
             "ai_calls": ctx.calls,
+            **ev.how_extra,
         }
         if ev.rows:
             aggregated = any(
