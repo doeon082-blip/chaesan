@@ -182,6 +182,9 @@ def history_card(html_path: Path = HISTORY_HTML) -> dict[str, Any]:
 # --------------------------------------------------------------------------- 오픈API(아직 연결 안 됨)
 
 
+LOADED_IDS: Final = frozenset(spec.id for spec in SPECS)
+
+
 def api_cards(con: sqlite3.Connection) -> list[dict[str, Any]]:
     """개방목록(15147873)에 있는 오픈API 항목의 카드. 본문은 연결하지 않았으므로 loaded=False.
     이름과 링크만 개방목록에서 가져오고, 목록에 없는 설명·기간·행 수는 지어내지 않는다(null = 미확인)."""
@@ -194,6 +197,8 @@ def api_cards(con: sqlite3.Connection) -> list[dict[str, Any]]:
         short = name.removeprefix(NAME_PREFIX)
         m = re.search(r"/data/(\d+)/openapi\.do", url)
         cid = m.group(1) if m else f"ext_{row_no}"  # 포털 번호가 없는 항목은 개방목록의 행 번호로 구분
+        if cid in LOADED_IDS:
+            continue  # 이미 적재해서 파일 카드가 있는 것은 오픈API 카드를 따로 만들지 않는다(번호가 겹치지 않게)
         tier = "A" if any(k in short for k in API_TIER_A_KEYWORDS) else "B"
         group = next((g for kws, g in _API_GROUPS if any(k in short for k in kws)), None)
         cards.append(
