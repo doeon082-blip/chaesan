@@ -134,6 +134,12 @@ def unknown_card(ranking: Ranking | None, notes: list[str], text: str | None = N
 
 NO_AI_BADGE: Final = "AI 없이 찾은 결과"
 # 앞뒤 3일, 7개의 월-일을 묶음 변수로 받는다
+# 월 단위 자료를 기간 없이 물어도 답이 되는 말(가장 많은 달, 평균, 추이 등)
+_SUPERLATIVE: Final = re.compile(
+    r"가장|제일|최대|최소|평균|언제|몇\s*월|추이|변화|비교|합계|총|전체|모두|전부|통틀|순위|늘|줄|많|적|높|낮|예측|예상|내년|올해|작년|지난"
+)
+_QUANTITY: Final = re.compile(r"대수|이용자|이용객|몇\s*(?:명|대)|얼마")  # 수량을 묻는 말
+_MONTHLY_CARDS: Final = frozenset({"15131671", "15133891"})  # 월 단위 기록 자료(월별 주차, 테니스장)
 CLIMATE_SQL: Final = "SELECT temp_c FROM t_15164822 WHERE temp_c IS NOT NULL AND substr(obs_date, 6, 5) IN (?, ?, ?, ?, ?, ?, ?)"
 FORECAST_BADGE: Final = "예측값: 과거 기록으로 계산"
 LIVE_BADGE: Final = "공개 API 값: 저장하지 않음"
@@ -390,6 +396,10 @@ class Engine:
             await self._record(now, "planned_api", "unknown", ranking, q, [])
             return AnswerCard("planned", MSG_FUTURE, corrections=notes)
 
+        vague = self._vague_monthly(q, when, ranking, top)
+        if vague is not None:
+            ctx.intent, ctx.plan_ok = "data", True
+            return AnswerCard("clarify", vague, corrections=notes)
         if ctx.no_ai:
             return await self._ask_without_ai(q, today, when, ranking, notes, ctx)
         plan, evidence = await self._plan_and_run(q, today, when, ranking, ctx)
@@ -501,7 +511,7 @@ class Engine:
         if plan.sql:
             allowed = {t for i in plan.card_ids for t in cands[i].tables}
             sql = validate_sql(plan.sql, allowed)  # 실행 직전 검사: 계획 단계의 검사와 별개로 한 번 더
-            meaning = forbidden_aggregate(sql)  # 읽기만 하는 안전한 SQL이어도 뜻이 틀린 집계(상태 값의 합)는 거부한다
+            meaning = forbidden_aggregate(sql, q)  # 읽기만 하는 안전한 SQL이어도 뜻이 틀린 집계(상태 값의 합)는 거부한다
             if meaning:
                 raise SqlRejected(meaning)
             try:
@@ -791,6 +801,27 @@ class Engine:
             return None
         ctx.rows_read += res.rows_read
         return obs
+
+    @staticmethod
+    def _vague_monthly(q: str, when: When | None, ranking: Any, top: Card | None) -> str | None:
+        """월 단위 자료(주차, 테니스장)에 기간 없이 막연하게 묻거나 요일을 묻는 질문은 엉뚱한 총합으로 답하지 않고 되묻는다."""
+        if top is None or ranking.fallback or top.id not in _MONTHLY_CARDS:
+            return None
+        span = f"{top.period_start}부터 {top.period_end}까지" if top.period_start and top.period_end else "기록된 기간"
+        if when is not None and when.weekdays:
+            return (
+                f"이 자료는 월 단위 기록({span})이라 요일별 값은 없어요. "
+                f"월을 정해서 물어봐 주세요. 예: '2025년 7월 {top.name}은?'"
+            )
+        if (
+            when is None
+            and top.id == "15131671"
+            and len(squash_text(q)) <= 14
+            and _QUANTITY.search(q)
+            and not _SUPERLATIVE.search(q)
+        ):
+            return f"어느 기간이 궁금하세요? 이 자료는 월 단위 기록({span})이에요. 예: '2025년 7월 {top.name}은 얼마였어?'"
+        return None
 
     async def _pattern_answer(self, q: str, today: date, when: When | None, notes: list[str], ctx: _Ctx) -> AnswerCard | None:
         """미래 하루의 방문객, 주차를 '예상'하라는 질문: 2025년 같은 요일, 시간대의 평소 값을 코드가 말한다(예보 아님, AI 없음).
