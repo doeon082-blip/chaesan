@@ -258,7 +258,38 @@ def test_vague_monthly_questions_are_asked_back_instead_of_summing_everything() 
     llm = FakeLLM(UNKNOWN)
     e = Engine(db=None, llm=llm, clock=Clock(), catalog=Catalog({"15131671": card}, {}), vocab=Vocab({}, {}))  # type: ignore[arg-type]
     got = asyncio.run(e.ask("주차 대수 알려줘"))
-    assert got.status == "clarify" and "어느 기간" in got.answer and "2023-01-01" in got.answer
+    assert got.status == "clarify" and "어느 기간" in got.answer and "2023-01-01" in got.answer  # DB가 없으면 되묻기
     assert got.meta["llm_calls"] == 0
     weekend = asyncio.run(e.ask("주말 주차 대수 알려줘"))
     assert weekend.status == "clarify" and "요일별 값은 없어요" in weekend.answer
+
+
+def test_vague_parking_question_gets_computed_values_and_a_forecast() -> None:
+    from app.chaesan.core.catalog import Card, Catalog
+    from app.chaesan.core.correct import Vocab
+    from app.chaesan.core.engine import Engine
+    from tests.test_chaesan_api import UNKNOWN, Clock, FakeLLM
+
+    card = Card(
+        id="15131671", name="월별주차현황", kind="file", loaded=True,
+        portal_url="https://www.data.go.kr/data/15131671/fileData.do", group="parking", tier="A", weight=1.0,
+        tier_reason="시험용", table="t_15131671", in_service=True, aggregate_tables=(), rows=72,
+        period_start="2023-01-01", period_end="2025-12-01", period_precision="month", last_data_date="2025-12-01",
+        caveats=(), example_questions=("a", "b", "c"), aliases=("주차",), flags=(), summary=None, source_kind=None,
+        body_available=None, columns=(),
+    )  # fmt: skip
+
+    class Res:
+        def __init__(self) -> None:
+            self.rows = [{"year": 2023 + i // 12, "month": i % 12 + 1, "cars": 1000 + (i % 12) * 10 + i} for i in range(36)]
+            self.rows_read = 36
+
+    class DB:
+        async def query(self, sql: str, params: tuple[Any, ...] = ()) -> Res:
+            assert "t_15131671" in sql
+            return Res()
+
+    e = Engine(db=DB(), llm=FakeLLM(UNKNOWN), clock=Clock(), catalog=Catalog({"15131671": card}, {}), vocab=Vocab({}, {}))  # type: ignore[arg-type]
+    got = asyncio.run(e.ask("주차 대수 알려줘"))
+    assert got.status == "answered" and "가장 최근인 2025년 12월" in got.answer and "다음 달(2026년 1월)" in got.answer
+    assert got.meta["llm_calls"] == 0 and len(got.evidence_rows) == 2
