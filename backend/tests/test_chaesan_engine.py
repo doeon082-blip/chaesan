@@ -965,3 +965,13 @@ def test_card_explains_which_steps_the_ai_and_the_code_did(env: SimpleNamespace)
     assert how["found"] >= 1 and how["ai_wrote"] is True and how["numbers_ok"] is True and how["ai_calls"] == 2
     bad = run(make(env, ScriptedLLM(plan(card_ids=["15133891"], sql=TENNIS_SQL), {"answer": "9,999명이에요."})).ask(TENNIS_Q))
     assert bad.how["ai_wrote"] is False and bad.how["numbers_ok"] is False  # 숫자 대조에 걸리면 AI 문장을 쓰지 않았다고 밝힌다
+
+
+def test_ai_less_path_lists_documents_by_date_when_the_question_has_only_a_date_condition(env: SimpleNamespace) -> None:
+    """검색어 없는 문서 질문은 AI 없이도 날짜순 목록으로 답한다. 날짜 조건이 없으면 목록을 지어내지 않는다."""
+    eng = make(env, ScriptedLLM())
+    recent = run(eng.ask("핫뉴스 중에 가장 최근 것은 언제 올라왔어?", ai=False))
+    assert recent.status == "answered" and recent.documents and "AI 없이 찾은 결과" in recent.badges
+    assert recent.documents == sorted(recent.documents, key=lambda d: d["date"] or "", reverse=True)  # 최신순
+    vague = run(eng.ask("핫뉴스 알려줘", ai=False))
+    assert vague.status == "info"  # 날짜 조건이 없으면 사용량 안내
