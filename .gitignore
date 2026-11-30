@@ -50,3 +50,4 @@ submission/
 deploy/oracle.env
 *.pem
 *.key
+deploy/hf/out/
