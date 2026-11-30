@@ -142,6 +142,7 @@ class AnswerCard:
     unsupported_numbers: list[str] = field(default_factory=list)
     notice: str = NOTICE
     parts: dict[str, Any] = field(default_factory=dict)  # 긴 답을 보기 좋게 나눈 것: headline(결론), points(풀이), note(주의)
+    how: dict[str, Any] = field(default_factory=dict)  # '이 답은 이렇게 만들었어요': 어느 단계를 AI가, 어느 단계를 코드가 했는지
     column_labels: dict[str, str] = field(default_factory=dict)  # 근거 표와 그래프의 열 이름을 한글로 보이기 위한 값
     meta: dict[str, Any] = field(default_factory=dict)
 
@@ -723,6 +724,15 @@ class Engine:
         ]
         card = AnswerCard("answered", answer, ev.kind, ev.rows, docs, sources, badges, notes, [], unsupported)
         card.parts = parts
+        card.how = {
+            "datasets": [c.name for c in ev.cards],
+            "sql": ev.sql or "",  # 코드가 검사하고 읽기 전용으로 실행한 조회문(AI가 짠 것)
+            "found": len(ev.rows) if ev.rows else (ev.total or len(ev.hits)),
+            "kind": ev.kind,
+            "ai_wrote": ctx.ai_written,  # 답 문장을 AI가 썼고 숫자 대조까지 통과했는가
+            "numbers_ok": not unsupported,
+            "ai_calls": ctx.calls,
+        }
         if ev.rows:
             aggregated = any(
                 t.startswith("s_") for c in ev.cards for t in c.tables
