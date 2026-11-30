@@ -32,6 +32,18 @@ function forecastHow(raw, names) {
   };
 }
 
+/** 평소 값 답의 만든 과정: 예보가 아니라 지난 기록에서 같은 요일, 시간대의 값을 코드가 센다. */
+function usualHow(names) {
+  return {
+    steps: [
+      { who: "코드", text: "아직 오지 않은 날을 '예상'해 달라는 질문이라고 판단했어요(예보 자료는 연결돼 있지 않아요)" },
+      { who: "코드", text: `${names.join(", ")}의 같은 요일, 같은 시간대 기록에서 중앙값과 사분위 범위를 셌어요` },
+      { who: "코드", text: "하나 빼고 맞혀 본 오차를 함께 알리고, 행사와 날씨는 반영하지 못한다고 밝혔어요. AI는 쓰지 않았어요" },
+    ],
+    sql: "",
+  };
+}
+
 /** 실시간 값 답의 만든 과정: AI 없이 코드가 공개 API 값을 그대로 전한다. */
 function liveHow(names) {
   return {
@@ -51,6 +63,7 @@ export function howOf(raw) {
   if (names.length === 0) return null;
   if (raw.kind === "forecast") return forecastHow(raw, names);
   if (raw.kind === "live") return liveHow(names);
+  if (raw.kind === "usual") return usualHow(names);
   const found = Number.isFinite(raw.found) ? raw.found : 0;
   const isTable = raw.kind === "table";
   const steps = [
