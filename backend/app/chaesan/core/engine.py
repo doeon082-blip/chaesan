@@ -777,7 +777,6 @@ class Engine:
                     caveats,
                     schema_lines(ev.cards),
                     [guard.sanitize_untrusted(ev.sql, 400)[0]] if ev.sql else [],
-                    ev.kind,
                 ),
                 ANSWER_SCHEMA,
                 ANSWER_MAX_TOKENS,
