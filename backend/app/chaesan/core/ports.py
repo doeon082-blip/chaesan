@@ -80,6 +80,23 @@ class WeatherSource(Protocol):
         ...
 
 
+@dataclass(frozen=True, slots=True)
+class MidDay:
+    """기상청 중기예보의 하루(4~10일 뒤): 최저, 최고 기온(도), 강수확률(%, 오전과 오후가 나뉘지 않는 날은 같은 값), 날씨 글."""
+
+    day: date
+    temp_min: int | None
+    temp_max: int | None
+    rain_chance: int | None
+    sky: str | None
+
+
+class MidSource(Protocol):
+    async def days(self, now: datetime) -> list[MidDay] | None:
+        """지금 시점의 중기예보(서울 기준). 불러오지 못하면 None."""
+        ...
+
+
 class DB(Protocol):
     async def query(self, sql: str, params: tuple[Any, ...] = ()) -> QueryResult:
         """읽기 전용 조회. 쓰기는 하지 않는다(로컬은 mode=ro로 연다)."""
