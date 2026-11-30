@@ -33,8 +33,10 @@ from app.chaesan.core.answer import (
     hour_numbers,
     is_hour_column,
     join_parts,
+    numbers_in,
     parse_answer_parts,
     summarize_table,
+    unsupported_derived,
 )
 from app.chaesan.core.catalog import Card, Catalog
 from app.chaesan.core.config import (
@@ -80,11 +82,11 @@ MSG_UNKNOWN: Final = (
     "아쉽지만 한체산 개방 데이터에서는 이 질문에 답할 근거를 찾지 못했어요. "
     "그럴듯하게 지어내는 건 제 일이 아니라서, 추측해서 말씀드리지 않을게요."
 )
-MSG_ERROR: Final = "지금은 답을 만들 수 없어요. 잠시 후 다시 물어봐 주세요."
+MSG_ERROR: Final = "앗, 지금은 답을 만들지 못했어요. 잠시 뒤에 다시 물어봐 주세요."
 MSG_NO_AI: Final = (
-    "지금은 AI 사용량이 많아 숫자를 계산하거나 설명을 쓰는 질문에는 답하기 어려워요. "
-    "한국 시간 오전 9시 이후에 다시 물어봐 주세요. 기사·사전정보공표·FAQ·연혁처럼 문서를 찾는 질문은 "
-    "AI 없이도 찾아 드리고, 예시 질문은 계속 볼 수 있어요."
+    "오늘은 질문이 많이 몰려서 AI가 잠깐 쉬고 있어요. 숫자를 계산하거나 풀어서 설명해야 하는 질문은 "
+    "한국 시간 오전 9시 이후에 다시 물어봐 주세요. 기사, 사전정보공표, FAQ, 연혁처럼 문서를 찾는 질문은 "
+    "지금도 찾아 드릴 수 있고, 예시 질문도 그대로 볼 수 있어요."
 )
 HINT_LIMIT: Final = 2  # 모른다고 할 때 권하는 예시 질문 수
 
@@ -117,9 +119,10 @@ def unknown_card(ranking: Ranking | None, notes: list[str], text: str | None = N
 
 NO_AI_BADGE: Final = "AI 없이 찾은 결과"
 MSG_FUTURE: Final = (
-    "내일·모레 같은 앞으로의 날짜는 예보 자료가 있어야 답할 수 있는데, 아직 연결하지 않았어요(연결 예정으로 기록할게요)."
+    "내일이나 모레처럼 앞으로의 날짜는 예보 자료가 있어야 알려 드릴 수 있는데, 아직 연결하지 못했어요. "
+    "대신 지난 기록으로는 답해 드릴 수 있어요(연결 예정으로 기록해 둘게요)."
 )
-MSG_CONFLICT: Final = "말씀하신 날짜와 요일이 맞지 않아요. 날짜나 요일을 다시 확인해서 물어봐 주세요."
+MSG_CONFLICT: Final = "말씀하신 날짜와 요일이 서로 달라요. 날짜나 요일을 한 번만 더 확인해 주세요."
 _ASC: Final = re.compile(r"언제부터|언제\s*처음|처음|최초|맨\s*처음|가장\s*먼저|첫\s*(?:기사|보도|소식)|제일\s*오래")
 _DESC: Final = re.compile(r"최근|요즘|최신|가장\s*늦|마지막|방금|이번에")
 FORECAST_GROUPS: Final = frozenset({"parking", "facility_usage", "sports_courses"})  # 미래 날짜는 예보가 필요한 갈래
@@ -683,6 +686,10 @@ class Engine:
                     },  # 설명 AI에게 사실로 준 주의점(사람이 확인한 문장)의 숫자와 날짜도 말할 수 있다
                 ]
                 unsupported = find_unsupported_numbers(text, allowed)
+                # 배·% 같은 견준 값은 코드가 계산한 값과 사람이 확인한 주의점 속 숫자만 허용한다
+                caveat_values = [v for _, v in numbers_in(" ".join(c[:120] for c in caveats[:3]))]
+                summary_nums = summarize_table(ev.rows, capped=len(ev.rows) >= SQL_ROW_LIMIT)[1]
+                unsupported += [d for d in unsupported_derived(text, [*summary_nums, *caveat_values]) if d not in unsupported]
                 ctx.hangul_number = has_hangul_number(text)
                 if not unsupported and not ctx.hangul_number:
                     answer = text  # 숫자 대조를 통과한 설명만 쓴다. 아니면 숫자 없는 대체 답 + 근거 표
