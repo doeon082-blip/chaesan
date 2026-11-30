@@ -165,3 +165,15 @@ def test_make_live_source_needs_the_key(monkeypatch: pytest.MonkeyPatch) -> None
 
 def test_clock_helper_is_a_datetime() -> None:
     assert isinstance(asyncio.run(Clock().now()), datetime)
+
+
+@pytest.mark.parametrize("q", ["오늘 주차해도 돼?", "오늘 주차 가능해?", "지금 주차장 자리 있어?", "오늘 주차장 여유 있어요?"])
+def test_availability_questions_today_go_to_the_live_path(q: str) -> None:
+    assert live.is_live_parking_question(q)
+
+
+@pytest.mark.parametrize(
+    "q", ["오늘 주차 요금 얼마예요?", "오늘 주차장 운영 시간은?", "작년 오늘 주차해도 됐어?", "내일 주차 가능해?"]
+)
+def test_other_today_parking_questions_are_left_alone(q: str) -> None:
+    assert not live.is_live_parking_question(q)
