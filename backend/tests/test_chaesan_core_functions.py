@@ -642,3 +642,16 @@ def test_derived_ratios_must_come_from_code_not_from_coincidental_row_values() -
     assert unsupported_derived("가장 많은 달은 약 3배예요", nums) == []  # 코드가 계산한 배율의 반올림
     assert unsupported_derived("가장 많은 달은 약 5배, 25%예요", nums) == ["5", "25"]  # 행 값(5)과 우연히 같아도 못 쓴다
     assert unsupported_derived("6월은 100명", nums) == []  # 배, % 가 아닌 숫자는 기존 대조가 맡는다
+
+
+def test_summary_adds_median_and_count_above_average() -> None:
+    from decimal import Decimal
+
+    from app.chaesan.core.answer import summarize_table
+
+    rows = [{"m": "01", "n": 10}, {"m": "02", "n": 20}, {"m": "03", "n": 30}, {"m": "04", "n": 200}]  # 평균 65, 중앙값 25
+    lines, nums = summarize_table(rows)
+    assert "중앙값 25" in lines[0] and "평균보다 큰 항목 1개" in lines[0]
+    assert Decimal(25) in nums and Decimal(1) in nums
+    odd, _ = summarize_table(rows[:3])
+    assert "중앙값 20" in odd[0]
