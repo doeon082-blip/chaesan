@@ -12,7 +12,7 @@ from collections.abc import Callable
 from datetime import date, datetime
 from typing import Final
 
-type Value = str | int | None
+type Value = str | int | float | None
 type Converted = tuple[Value, str | None]
 type Converter = Callable[[str], Converted]
 
@@ -65,6 +65,18 @@ def iso_datetime(v: str) -> Converted:
     if d.date().isoformat() == DEFAULT_DATE:
         return None, v
     return d.strftime("%Y-%m-%d %H:%M:%S"), None
+
+
+def real(v: str) -> Converted:
+    """'-4.8' 같은 소수. 빈 칸은 NULL(값 없음)이고, 숫자가 아니면 NULL + 원래 값을 남긴다."""
+    s = v.strip()
+    if not s:
+        return None, None
+    try:
+        value = float(s)
+    except ValueError:
+        return None, v
+    return (value, None) if value == value and abs(value) != float("inf") else (None, v)
 
 
 def yyyymmdd(v: str) -> Converted:
