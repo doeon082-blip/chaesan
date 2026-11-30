@@ -19,7 +19,7 @@ _NOT_NOW: Final = re.compile(r"(?:19|20)\d{2}\s*년|\d{1,2}\s*월|내일|모레|
 
 MSG_LIVE_DOWN: Final = "지금은 실시간 주차현황을 불러오지 못했어요. 잠시 뒤에 다시 물어봐 주세요."
 SOURCE_ID: Final = "15168686"
-SOURCE_NAME: Final = "올림픽공원 실시간 주차현황"
+SOURCE_NAME: Final = "올림픽공원 실시간 주차현황 (한국체육산업개발 공개 API)"
 SOURCE_URL: Final = "https://www.data.go.kr/data/15168686/openapi.do"
 
 
