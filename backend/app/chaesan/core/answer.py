@@ -64,6 +64,11 @@ def _values_in(obj: Any) -> Iterable[Decimal]:
             yield from _values_in(v)
 
 
+def numbers_in(text: str) -> list[tuple[str, Decimal]]:
+    """글 속 숫자와 그 값(쉼표, 소수점 처리). 다른 모듈이 허용 값을 모을 때 쓴다."""
+    return list(_numbers_in(text))
+
+
 def find_unsupported_numbers(answer: str, result_rows: list[dict[str, Any]]) -> list[str]:
     """답 문장 속 숫자 중 조회 결과(result_rows)에 없는 것을, 나온 순서대로 중복 없이 돌려준다.
     빈 리스트면 숫자 대조 통과. 하나라도 있으면 답에서 숫자를 빼고 근거 표만 보여 준다.
@@ -287,11 +292,33 @@ def summarize_table(rows: Sequence[dict[str, Any]], *, capped: bool = False) -> 
             "큰 순서 3개: " + ", ".join(f"{lab} {_fmt(v or Decimal(0))}" for lab, v in ranked),
         ]
         nums = [total, average, top_v, low_v, *[v or Decimal(0) for _, v in ranked], Decimal(len(rows))]
+    if low_v > 0 and top_v > low_v:
+        ratio = (top_v / low_v).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
+        lines.append(f"가장 큰 값은 가장 작은 값의 약 {ratio}배")
+        nums += [ratio, ratio.quantize(Decimal(1), rounding=ROUND_HALF_UP)]
     nums = [*(hour_numbers() if has_hour else []), *nums]
     for n in list(nums):  # 쉼표와 소수 첫째 자리로 보여 준 값도 허용한다(표시 반올림 때문에 대조가 실패하지 않게)
         nums.append(Decimal(_fmt(n).replace(",", "")))
         nums.append(n.quantize(Decimal(1), rounding=ROUND_HALF_UP))  # 평균을 정수로 말해도 코드 계산값의 반올림
     return lines, nums
+
+
+_DERIVED: Final = re.compile(r"(\d[\d,]*(?:\.\d+)?)\s*(?:배|%|퍼센트|포인트)")
+
+
+def unsupported_derived(text: str, computed: Iterable[Decimal]) -> list[str]:
+    """'3배', '25%'처럼 두 값을 견줘 만든 숫자는 표의 값이 아니므로 행 값과 우연히 같아도 통과시키지 않는다.
+    코드가 계산한 값(summarize_table의 배율 등)만 허용한다. 허용 밖이면 그 글자를 돌려준다."""
+    ok = set(computed)
+    bad: list[str] = []
+    for m in _DERIVED.finditer(text):
+        try:
+            value = Decimal(m.group(1).replace(",", ""))
+        except InvalidOperation:
+            continue
+        if value not in ok and m.group(1) not in bad:
+            bad.append(m.group(1))
+    return bad
 
 
 def column_labels(columns: Sequence[dict[str, Any]], keys: Iterable[str]) -> dict[str, str]:
@@ -343,6 +370,7 @@ def build_explain_prompt(
         "표의 값을 하나하나 나열하지 않는다. 표나 그래프를 보면 바로 알 수 있는 내용(순위 나열, 같은 값 되풀이)은 "
         "풀이로 쓰지 않고, 가장 큰 값과 작은 값의 차이, 평균과의 비교처럼 읽어서 도움이 되는 것만 쓴다. "
         "사람 수·대수·건수는 소수점 없이 정수로 말한다. "
+        "'몇 배', '몇 %'는 [코드가 계산한 요약]에 적힌 배율만 쓰고 직접 나누거나 퍼센트를 계산하지 않는다. "
         "숫자와 날짜는 [근거]에 있는 것만 아라비아 숫자(0~9)로 쓰고, 직접 계산하거나 합치지 않는다. "
         "시각(hour) 열은 근거에 괄호로 적힌 12시간 표기('오후 1시')로 말하고, 대수·인원·건수에는 단위(대, 명, 건)를 붙인다. "
         "'아래 표에서 볼 수 있어요' 같은 안내 문장은 쓰지 않는다(화면에 이미 있다). "
@@ -371,5 +399,5 @@ def build_explain_prompt(
 def fallback_answer(kind: str, count: int) -> str:
     """LLM 설명을 쓸 수 없을 때(숫자 대조 실패, 한글 수, 오류)의 답. 숫자는 코드가 센 값(count)뿐이다."""
     if kind == "documents":
-        return f"관련 기록 {count}건을 찾았어요. 자세한 내용은 아래 목록과 원문 링크를 확인해 주세요."
-    return f"조회한 결과 {count}행을 표로 보여 드려요. 숫자는 아래 표를 확인해 주세요."
+        return f"관련 기록 {count}건을 찾았어요. 제목을 누르면 원문을 볼 수 있어요."
+    return f"관련 자료 {count}건을 표로 정리해 봤어요. 정확한 숫자는 아래 표에서 확인해 주세요."
