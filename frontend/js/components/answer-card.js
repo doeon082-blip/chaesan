@@ -8,6 +8,7 @@ import { badges } from "./badges.js";
 import { copyButton } from "./copy-button.js";
 import { documentList } from "./documents.js";
 import { evidence } from "./evidence.js";
+import { howBlock } from "./how-block.js";
 import { hintChips } from "./hint-chips.js";
 import { retryButton } from "./retry-button.js";
 import { sourceLine } from "./sources.js";
@@ -39,6 +40,7 @@ export function botMessage(message, handlers, canCopy) {
       badges(vm.badges),
       evidence(message, handlers),
       documentList(vm.documents),
+      howBlock(vm),
       aiNote(vm),
       el("div", { class: "card-foot" }, el("span", { class: "foot-note", text: FOOT_LINE, title: vm.notice || null }), copyButton(copyTextOf(vm), canCopy, handlers.onCopy)),
     ),
