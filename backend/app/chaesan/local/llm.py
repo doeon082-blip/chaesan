@@ -4,7 +4,9 @@ LLM 제공사마다 도구 호출(tool calling) 형식이 달라서 쓰지 않�
 core가 검사한다(core.guard.parse_guarded_json). 그래서 제공사를 바꿔도 이 파일만 바뀐다.
 오류 상세(내부 주소·모델 이름·응답 본문)와 비밀값(API 토큰)은 로그에도 남기지 않고 LLMError에는 일반 문장만 담는다.
 
-어느 쪽을 쓸지는 환경변수 `LLM_PROVIDER`(ollama | workers_ai, 기본 ollama)로 정한다 → `make_llm()`.
+어느 쪽을 쓸지는 환경변수 `LLM_PROVIDER`(ollama | workers_ai | openai_compat, 기본 ollama)로 정한다 → `make_llm()`.
+`LLM_FALLBACKS`(쉼표로 구분한 제공자 이름)를 주면 앞의 제공자가 한도(429)나 장애로 실패할 때
+다음 제공자로 넘어간다(`FallbackLLM`).
 """
 
 from __future__ import annotations
@@ -12,6 +14,8 @@ from __future__ import annotations
 import logging
 import os
 import re
+import time
+from collections.abc import Callable
 from typing import Any, Final
 
 import httpx
@@ -148,11 +152,113 @@ class WorkersAILLM:
         return await _complete(self._url, self._headers, payload, self._timeout, self._transport)
 
 
+class OpenAICompatLLM:
+    """OpenAI 호환 `/chat/completions`를 내는 아무 제공자(Groq, OpenRouter, Gemini의 호환 주소 등)를 설정만으로 붙이는 어댑터.
+
+    주소·키·모델은 환경변수(OPENAI_COMPAT_BASE_URL, OPENAI_COMPAT_API_KEY, OPENAI_COMPAT_MODEL)에서만 읽는다
+    (코드·git에 두지 않는다).
+    주소는 https만 받고(키가 평문으로 가지 않게), 키와 주소는 오류 문장과 로그에 남기지 않는다.
+    """
+
+    def __init__(
+        self,
+        base_url: str | None = None,
+        api_key: str | None = None,
+        model: str | None = None,
+        timeout: float | None = None,
+        *,
+        transport: httpx.AsyncBaseTransport | None = None,
+    ) -> None:
+        base = (base_url or os.getenv("OPENAI_COMPAT_BASE_URL") or "").strip().rstrip("/")
+        key = (api_key or os.getenv("OPENAI_COMPAT_API_KEY") or "").strip()
+        name = (model or os.getenv("OPENAI_COMPAT_MODEL") or "").strip()
+        if not base.startswith("https://") or len(base) < 12:
+            raise ValueError("OPENAI_COMPAT_BASE_URL은 https로 시작하는 주소여야 합니다.")
+        if not key:
+            raise ValueError("OPENAI_COMPAT_API_KEY가 비어 있습니다.")
+        if not _MODEL_NAME.fullmatch(name):
+            raise ValueError("OPENAI_COMPAT_MODEL이 비었거나 형식이 맞지 않습니다.")
+        self._url = f"{base}/chat/completions"
+        self._headers = {"Authorization": f"Bearer {key}"}
+        self._model = name
+        self.label = f"openai_compat:{name}"
+        self._timeout = timeout or WORKERS_AI_TIMEOUT_S
+        self._transport = transport
+
+    def __repr__(self) -> str:  # 키가 로그에 딸려 나오지 않게
+        return f"OpenAICompatLLM(model={self._model!r})"
+
+    async def chat_json(
+        self, system: str, user: str, schema: dict[str, Any], *, max_tokens: int, temperature: float
+    ) -> LLMResult:
+        payload = {
+            "model": self._model,
+            "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+            "temperature": temperature,
+            "max_tokens": max_tokens,
+            "response_format": {"type": "json_schema", "json_schema": {"name": "chaesan", "strict": True, "schema": schema}},
+        }
+        return await _complete(self._url, self._headers, payload, self._timeout, self._transport)
+
+
+COOLDOWN_S: Final = 600.0  # 한도(429)나 장애로 실패한 제공자는 이 시간 동안 건너뛴다(매 질문마다 실패를 기다리지 않게)
+
+
+class FallbackLLM:
+    """제공자 여러 개를 순서대로 시도한다. 앞이 한도나 장애로 실패하면 다음으로 넘기고, 실패한 제공자는 잠시 쉬게 한다.
+
+    왜: 무료 한도가 찬 동안에도 다른 제공자로 서비스를 이어 가려고. 모든 제공자가 실패하면 마지막 오류를 올리고,
+    그것이 전부 한도 오류일 때만 quota=True로 올린다(엔진이 '하루 한도' 안내와 일반 오류를 가른다).
+    label은 가장 최근에 답한 제공자 이름이다(사용 기록에 남긴다).
+    """
+
+    def __init__(
+        self, providers: list[LLM], *, clock: Callable[[], float] = time.monotonic, cooldown_s: float = COOLDOWN_S
+    ) -> None:
+        if not providers:
+            raise ValueError("제공자가 하나도 없습니다.")
+        self._providers = providers
+        self._clock = clock
+        self._cooldown_s = cooldown_s
+        self._resting: dict[int, float] = {}  # 제공자 번호 -> 다시 시도해도 되는 시각
+        self.label = str(getattr(providers[0], "label", "unknown"))
+
+    async def chat_json(
+        self, system: str, user: str, schema: dict[str, Any], *, max_tokens: int, temperature: float
+    ) -> LLMResult:
+        now = self._clock()
+        order = [i for i in range(len(self._providers)) if self._resting.get(i, 0.0) <= now]
+        order = order or list(range(len(self._providers)))  # 모두 쉬는 중이면 처음부터 다시 시도한다
+        errors: list[LLMError] = []
+        for i in order:
+            provider = self._providers[i]
+            try:
+                result = await provider.chat_json(system, user, schema, max_tokens=max_tokens, temperature=temperature)
+            except LLMError as exc:
+                errors.append(exc)
+                self._resting[i] = self._clock() + self._cooldown_s
+                logger.warning("llm provider %s failed (quota=%s), trying next", getattr(provider, "label", i), exc.quota)
+                continue
+            self.label = str(getattr(provider, "label", self.label))
+            self._resting.pop(i, None)
+            return result
+        raise LLMError(PUBLIC_ERROR, quota=all(e.quota for e in errors))
+
+
+_PROVIDERS: Final[dict[str, Callable[[], LLM]]] = {
+    "ollama": OllamaLLM,
+    "workers_ai": WorkersAILLM,
+    "openai_compat": OpenAICompatLLM,
+}
+
+
 def make_llm() -> LLM:
-    """환경변수 LLM_PROVIDER(ollama | workers_ai, 기본 ollama)에 따라 LLM 어댑터를 만든다. 설정이 틀리면 시작할 때 바로 멈춘다."""
-    provider = (os.getenv("LLM_PROVIDER") or "ollama").strip().lower()
-    if provider == "ollama":
-        return OllamaLLM()
-    if provider == "workers_ai":
-        return WorkersAILLM()
-    raise ValueError("LLM_PROVIDER는 ollama 또는 workers_ai여야 합니다.")
+    """환경변수 LLM_PROVIDER(ollama | workers_ai | openai_compat, 기본 ollama)와 선택 사항 LLM_FALLBACKS(쉼표로 구분)로
+    LLM 어댑터를 만든다. 설정이 틀리면 시작할 때 바로 멈춘다. 대체 제공자가 없으면 하나만 쓴다(예전과 같다)."""
+    names = [(os.getenv("LLM_PROVIDER") or "ollama").strip().lower()]
+    names += [n.strip().lower() for n in (os.getenv("LLM_FALLBACKS") or "").split(",") if n.strip()]
+    unknown = [n for n in names if n not in _PROVIDERS]
+    if unknown:
+        raise ValueError("LLM_PROVIDER와 LLM_FALLBACKS는 ollama, workers_ai, openai_compat 중에서만 고를 수 있습니다.")
+    providers: list[LLM] = [_PROVIDERS[n]() for n in dict.fromkeys(names)]  # 같은 이름 중복은 한 번만
+    return providers[0] if len(providers) == 1 else FallbackLLM(providers)
