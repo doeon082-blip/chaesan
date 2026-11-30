@@ -31,6 +31,9 @@ export const toggleRows = (s, id) => patch(s, id, (m) => ({ expanded: !m.expande
 
 export const toggleAnswer = (s, id) => patch(s, id, (m) => ({ answerOpen: !m.answerOpen }));
 
+/** 답 평가 단계: undefined(묻기 전), "asking"(아쉬웠다고 한 뒤 이유 고르기), "done"(보냄). */
+export const setFeedback = (s, id, step) => patch(s, id, () => ({ feedback: step }));
+
 export const setView = (s, id, view) => patch(s, id, () => ({ view: view === "table" ? "table" : "chart" }));
 
 /** 새 대화: 질문 중에는 비우지 않는다(늦게 올 답이 빈 화면에 붙는 것을 막는다). */
