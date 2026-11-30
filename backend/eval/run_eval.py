@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import re
 import statistics
 import subprocess
 from datetime import datetime
@@ -44,8 +45,10 @@ def acquire_final_lock(lock: Path = FINAL_LOCK, commit: str | None = None) -> No
         raise FinalAlreadyRun(f"시험은 이미 실행했습니다({lock.name}). 다시 돌리지 않습니다.")
     if commit is None:
         commit = subprocess.run(  # noqa: S603 S607 (고정 명령, 인자 없음)
-            ["git", "rev-parse", "HEAD"], cwd=BACKEND_DIR, capture_output=True, text=True, check=False
-        ).stdout.strip()
+            ["git", "rev-parse", "HEAD"], cwd=BACKEND_DIR.parent, capture_output=True, text=True, check=False
+        ).stdout.strip()  # git은 저장소 루트에서 실행한다(backend/의 빈 중첩 저장소가 'HEAD'만 돌려준다)
+    if not re.fullmatch(r"[0-9a-f]{40}", commit):
+        raise FinalAlreadyRun("코드의 커밋 번호를 알 수 없어 시험을 시작하지 않습니다.")
     lock.parent.mkdir(parents=True, exist_ok=True)
     lock.write_text(f"commit={commit}\nstarted={datetime.now().astimezone().isoformat(timespec='seconds')}\n", encoding="utf-8")
 
@@ -190,6 +193,8 @@ def main() -> None:
         regrade(args.regrade, args.file)
         return
     if args.final:
+        if not FINAL_FILE.is_file():  # 문항 파일이 없으면 잠금도 만들지 않는다(실행하지 못한 시험이 시험으로 기록되면 안 된다)
+            raise SystemExit(f"시험용 문항 파일이 없습니다: {FINAL_FILE.name}")
         acquire_final_lock()
         asyncio.run(main_async(FINAL_FILE, None, "final"))
         return
