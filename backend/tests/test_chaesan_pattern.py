@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -133,3 +133,54 @@ def test_engine_answers_a_future_day_with_usual_values_and_no_ai() -> None:
     assert card.meta["llm_calls"] == 0
     assert card.status == "answered" and "예보가 아니라" in card.answer and card.how["kind"] == "usual"
     assert card.sources[0]["id"] == "15164822" and card.evidence_rows[0]["hour"] == 15
+
+
+def test_far_weather_uses_last_years_temperatures_and_keeps_the_no_forecast_message_otherwise() -> None:
+    from app.chaesan.core import external
+    from app.chaesan.core.catalog import Card, Catalog
+    from app.chaesan.core.correct import Vocab
+    from app.chaesan.core.engine import Engine
+    from tests.test_chaesan_api import UNKNOWN, Clock, FakeLLM
+
+    card = Card(
+        id="15164822", name="올림픽공원 연계 데이터", kind="file", loaded=True,
+        portal_url="https://www.data.go.kr/data/15164822/fileData.do", group="parking", tier="B", weight=0.5,
+        tier_reason="시험용", table="t_15164822", in_service=True, aggregate_tables=(), rows=1,
+        period_start="2025-01-01", period_end="2025-12-31", period_precision="day", last_data_date="2025-12-31",
+        caveats=(), example_questions=("a", "b", "c"), aliases=(), flags=(), summary=None, source_kind=None,
+        body_available=None, columns=(),
+    )  # fmt: skip
+
+    class Res:
+        def __init__(self, n: int) -> None:
+            self.rows = [{"temp_c": float(i % 10)} for i in range(n)]
+            self.rows_read = n
+
+    class DB:
+        def __init__(self, n: int) -> None:
+            self.n = n
+            self.params: tuple[object, ...] = ()
+
+        async def query(self, sql: str, params: tuple[object, ...] = ()) -> Res:
+            assert "t_15164822" in sql and "?" in sql
+            self.params = params
+            return Res(self.n)
+
+    class Weather:
+        async def forecast(self, now: datetime) -> None:
+            return None
+
+    def make(n: int) -> tuple[Engine, DB]:
+        db = DB(n)
+        e = Engine(
+            db=db, llm=FakeLLM(UNKNOWN), clock=Clock(), catalog=Catalog({"15164822": card}, {}), vocab=Vocab({}, {}),
+            weather_source=Weather(),
+        )  # type: ignore[arg-type]  # fmt: skip
+        return e, db
+
+    e, db = make(80)
+    got = asyncio.run(e.ask("12월 25일 날씨 어때?"))
+    assert got.status == "answered" and "예보가 아니라" in got.answer and got.meta["llm_calls"] == 0
+    assert len(db.params) == 7 and "12-25" in db.params and got.sources[0]["id"] == "15164822"
+    few, _ = make(5)  # 기록이 모자라면 예보가 없다는 안내 그대로
+    assert asyncio.run(few.ask("12월 25일 날씨 어때?")).answer == external.MSG_NO_FORECAST
