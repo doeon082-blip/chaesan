@@ -892,7 +892,7 @@ class Engine:
         if not parts:
             return None
         text = (
-            f"{label}은 "
+            f"{label}{josa.particle(label, '은/는')} "
             + " ".join(parts)
             + " 월 단위 자료에는 요일이 없어서 2025년 시간별 기록으로 계산한 평소 값이고, 행사와 날씨는 반영하지 못해요."
         )
