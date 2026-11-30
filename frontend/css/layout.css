@@ -106,3 +106,12 @@ body { display: flex; flex-direction: column; }
 .settings-form label { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; }
 .settings-form input[type="radio"] { width: 18px; height: 18px; accent-color: var(--brand); }
 .settings-form .note { color: var(--sub); font-size: .8rem; }
+
+/* 일반 챗봇과의 차이(첫 화면): 접어 두고, 펼치면 한눈에 비교 */
+.diff { margin: 14px 4px 0; font-size: .9rem; color: var(--sub); }
+.diff summary { cursor: pointer; font-weight: 700; color: var(--brand); }
+.diff-grid { display: grid; margin-top: 8px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--surface); }
+.diff-grid > div { display: grid; grid-template-columns: 5.5em 1fr 1fr; gap: 8px; padding: 8px 10px; border-top: 1px solid var(--line); line-height: 1.45; }
+.diff-grid > div:first-child { border-top: 0; font-weight: 700; color: var(--ink); background: var(--brand-soft); }
+.diff-grid [role="rowheader"] { font-weight: 700; color: var(--ink); }
+.diff-note { margin: 8px 2px 0; line-height: 1.6; font-size: .86rem; }
