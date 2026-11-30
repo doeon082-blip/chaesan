@@ -269,3 +269,11 @@ test("how: 단계마다 AI와 코드를 구분하고, 숫자 대조에 걸리면
   const vm = toViewModel({ status: "unknown", answer: "x", how: { datasets: ["a"], found: 1, kind: "table", ai_wrote: true, numbers_ok: true } });
   assert.equal(vm.how, null); // 모른다 카드에는 만든 과정을 붙이지 않는다
 });
+
+test("how: 예측 답은 코드가 통계 모델로 계산하고 AI는 설명만 했다고 보인다", async () => {
+  const { howOf } = await import("../js/view-model.js");
+  const h = howOf({ datasets: ["월별주차현황"], kind: "forecast", history_months: 36, mape_percent: 9, ai_wrote: true, numbers_ok: true, sql: "" });
+  assert.deepEqual(h.steps.map((s) => s.who), ["코드", "코드", "AI", "코드"]);
+  assert.match(h.steps[1].text, /평균 오차는 약 9%/);
+  assert.equal(h.sql, "");
+});
