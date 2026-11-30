@@ -72,6 +72,7 @@ from app.chaesan.core.planner import (
 from app.chaesan.core.ports import DB, LLM, Clock, DemandSink, Holiday, HolidaySource, LiveSource, LLMError, WeatherSource
 from app.chaesan.core.search import Hit, SearchResult, boosted_sources, list_docs_in_period, search_docs, squash_text
 from app.chaesan.core.sql_guard import SqlRejected, validate_sql
+from app.chaesan.core.sql_rules import forbidden_aggregate
 from app.chaesan.core.when import Prefer, When, parse_when
 
 logger = logging.getLogger(__name__)
@@ -482,6 +483,9 @@ class Engine:
         if plan.sql:
             allowed = {t for i in plan.card_ids for t in cands[i].tables}
             sql = validate_sql(plan.sql, allowed)  # 실행 직전 검사: 계획 단계의 검사와 별개로 한 번 더
+            meaning = forbidden_aggregate(sql)  # 읽기만 하는 안전한 SQL이어도 뜻이 틀린 집계(상태 값의 합)는 거부한다
+            if meaning:
+                raise SqlRejected(meaning)
             try:
                 res = await self._db.query(sql)
             except Exception as exc:  # DB 오류 종류는 어댑터마다 다르다(sqlite3.Error, D1 오류 …)
