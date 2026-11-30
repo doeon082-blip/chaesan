@@ -48,7 +48,7 @@ def test_weather_words_in_other_questions_are_left_alone(q: str) -> None:
 def test_holiday_sentences_come_only_from_the_given_list() -> None:
     xmas = [Holiday(date(2026, 12, 25), "기독탄신일")]
     assert "기독탄신일" in external.holiday_answer(date(2026, 12, 25), date(2026, 12, 25), xmas)
-    assert "공휴일로 올라 있지 않아요" in external.holiday_answer(date(2026, 12, 24), date(2026, 12, 24), xmas)
+    assert "공휴일이 아니에요" in external.holiday_answer(date(2026, 12, 24), date(2026, 12, 24), xmas)
     assert "주말이라 쉬는 날" in external.holiday_answer(date(2026, 12, 26), date(2026, 12, 26), xmas)  # 토요일
     month = external.holiday_answer(date(2026, 12, 1), date(2026, 12, 31), xmas)
     assert "1일" in month and "12월 25일(금) 기독탄신일" in month
