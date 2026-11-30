@@ -12,7 +12,7 @@ from typing import Final, Literal
 
 # 값 종류. *_range는 한 칸을 두 열(<en>_start, <en>_end)로 나누고, date_in_text는 원문(<en>)과 날짜(<en>_date)를 함께 둔다.
 type Kind = Literal[
-    "text", "int", "date", "datetime", "yyyymmdd", "month_ko", "hour_of_time",
+    "text", "int", "real", "date", "datetime", "yyyymmdd", "month_ko", "hour_of_time",
     "date_range", "time_range", "date_in_text",
 ]  # fmt: skip
 
@@ -52,6 +52,13 @@ _COURSE_A = _c(  # 15101610 올림픽수영장, 15114776 일산: 헤더가 같�
 )  # fmt: skip
 
 SPECS: Final[tuple[FileSpec, ...]] = (
+    # 15164822는 파일이 아니라 문화공공데이터광장 오픈API(API_CPM_009)에서 받아 ingest/convert_connected.py가 만든 CSV다.
+    FileSpec("15164822", "올림픽공원 2025 차량입출차, 공연, 날씨정보 등 연계 데이터", _c(
+        ("일시", "observed_at", "datetime"), ("날짜", "obs_date", "date"), ("시", "obs_hour", "int"),
+        ("주차대수", "parked", "int"), ("방문객", "visitors", "int"), ("기온", "temp_c", "real"),
+        ("풍향", "wind", "real"), ("강수량", "rain_mm", "real"), ("습도", "humidity", "int"),
+        ("휴일", "holiday_name"), ("공연명", "show_name"), ("공연관람객수", "show_visitors", "int"),
+    ), expected_rows=7803),
     FileSpec("15089962", "자주 묻는 질문정보", _c(
         ("순번", "seq", "int"), ("일련번호", "post_id", "int"), ("카테고리", "category"), ("제목", "title"),
         ("내용", "content"), ("등록일", "reg_date", "date"),
