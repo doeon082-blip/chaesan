@@ -31,3 +31,13 @@ def test_sum_of_state_columns_is_rejected_with_a_reason(sql: str) -> None:
 )
 def test_other_aggregates_are_allowed(sql: str) -> None:
     assert forbidden_aggregate(sql) is None
+
+
+def test_unbounded_sum_over_monthly_tables_is_rejected_unless_the_question_asks_for_totals() -> None:
+    sql = "SELECT lot, SUM(cars) FROM t_15131671 GROUP BY lot"
+    assert forbidden_aggregate(sql, "주차 가능해?") is None  # GROUP BY가 있으면 이 규칙의 대상이 아니다
+    bare = "SELECT SUM(cars) FROM t_15131671"
+    assert forbidden_aggregate(bare, "주차 가능해?") is not None
+    assert forbidden_aggregate(bare, "주차 대수 총합은?") is None
+    assert forbidden_aggregate("SELECT SUM(cars) FROM t_15131671 WHERE year = 2024", "2024년 주차는?") is None
+    assert forbidden_aggregate(bare) is None  # 질문을 모를 때는 기존 동작
