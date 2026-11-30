@@ -142,6 +142,14 @@ def pattern_sentence(
     return f"{body}{error} 행사나 날씨는 반영하지 못해요."
 
 
+def reference_sentence(weekday: int, hour: int, found: Typical) -> str:
+    """지금 값 아래에 붙이는 참고 문장(2025년 같은 요일, 시간대의 평소 값). 집계 기준을 확인하지 못해 비교하지 않는다."""
+    return (
+        f"참고로 2025년 {_DAYS[weekday]}요일 {hour}시 기록은 보통 {found.median:,}대(대략 {found.low:,}~{found.high:,}대)였어요. "
+        "다만 두 자료의 집계 기준이 같은지 확인하지 못해서 많고 적음은 비교하지 않았어요."
+    )
+
+
 def climate_sentence(day: date, temps: Sequence[float]) -> str:
     """예보가 없는 먼 날의 기온 참고: 2025년 같은 시기(앞뒤 3일) 기록의 평균, 최저, 최고(1년뿐이라 평년이라 하지 않는다)."""
     if len(temps) < 30:
