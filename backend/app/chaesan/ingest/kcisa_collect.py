@@ -32,6 +32,10 @@ MAX_RETRIES: Final = 5
 # 번호 -> 요청 주소(문화공공데이터광장 오픈API 상세 화면에서 확인한 것)
 ENDPOINTS: Final[dict[str, str]] = {
     "15164822": "https://api.kcisa.kr/openapi/API_CPM_009/request",  # 올림픽공원 2025 차량입출차, 공연, 날씨정보 등 연계 데이터
+    "15100882": "https://api.kcisa.kr/openapi/service/rest/meta/KSCnoti",  # 공지사항
+    "15100884": "https://api.kcisa.kr/openapi/service/rest/meta/KSCopno",  # 올림픽공원 올팍소식
+    "3037877": "https://api.kcisa.kr/openapi/service/rest/meta/KSCperf",  # 올림픽공원 공연정보
+    "15038496": "https://api.kcisa.kr/openapi/service/rest/meta/KSClost",  # 올림픽공원 및 미사경정공원 유실물 정보
 }
 
 
