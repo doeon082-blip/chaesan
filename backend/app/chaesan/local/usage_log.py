@@ -122,5 +122,6 @@ ALLOWED_EXTRA: Final = frozenset(
         "llm", "intent", "llm_calls", "input_tokens", "output_tokens", "rows_read",
         "llm_ms_max", "llm_ms_total", "engine_ms",
         "sources", "corrections", "unsupported_numbers", "documents", "evidence_rows",
+        "feedback", "feedback_reason",
     }
 )  # fmt: skip
