@@ -184,3 +184,48 @@ def test_far_weather_uses_last_years_temperatures_and_keeps_the_no_forecast_mess
     assert len(db.params) == 7 and "12-25" in db.params and got.sources[0]["id"] == "15164822"
     few, _ = make(5)  # 기록이 모자라면 예보가 없다는 안내 그대로
     assert asyncio.run(few.ask("12월 25일 날씨 어때?")).answer == external.MSG_NO_FORECAST
+
+
+def test_live_parking_answer_adds_last_years_reference_without_comparing() -> None:
+    from app.chaesan.core.catalog import Card, Catalog
+    from app.chaesan.core.correct import Vocab
+    from app.chaesan.core.engine import Engine
+    from tests.test_chaesan_api import UNKNOWN, Clock, FakeLLM
+
+    card = Card(
+        id="15164822", name="올림픽공원 연계 데이터", kind="file", loaded=True,
+        portal_url="https://www.data.go.kr/data/15164822/fileData.do", group="parking", tier="B", weight=0.5,
+        tier_reason="시험용", table="t_15164822", in_service=True, aggregate_tables=(), rows=1,
+        period_start="2025-01-01", period_end="2025-12-31", period_precision="day", last_data_date="2025-12-31",
+        caveats=(), example_questions=("a", "b", "c"), aliases=(), flags=(), summary=None, source_kind=None,
+        body_available=None, columns=(),
+    )  # fmt: skip
+
+    class Res:
+        def __init__(self, rows: list[dict[str, Any]]) -> None:
+            self.rows, self.rows_read = rows, len(rows)
+
+    class DB:
+        async def query(self, sql: str, params: tuple[Any, ...] = ()) -> Res:
+            rows: list[dict[str, Any]] = []
+            for m in (3, 5):  # 3월과 5월을 다 채워 같은 요일 기록을 8개 이상으로
+                d = date(2025, m, 1)
+                while d.month == m:
+                    for h in range(24):
+                        rows.append({"obs_date": d.isoformat(), "obs_hour": h, "parked": 500, "visitors": 1, "temp_c": 1.0})
+                    d += timedelta(days=1)
+            return Res(rows)
+
+    class Live:
+        async def parked_now(self) -> Any:
+            from types import SimpleNamespace
+
+            return SimpleNamespace(parked=1049)
+
+    e = Engine(
+        db=DB(), llm=FakeLLM(UNKNOWN), clock=Clock(), catalog=Catalog({"15164822": card}, {}), vocab=Vocab({}, {}),
+        live_source=Live(),
+    )  # type: ignore[arg-type]  # fmt: skip
+    got = asyncio.run(e.ask("오늘 주차해도 돼?"))
+    assert got.status == "answered" and "1,049대" in got.answer and "보통 500대" in got.answer
+    assert "비교하지 않았어요" in got.answer and got.meta["llm_calls"] == 0
