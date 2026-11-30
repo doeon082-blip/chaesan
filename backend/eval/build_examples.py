@@ -43,7 +43,7 @@ def usable(card: dict[str, Any], expect: str = "answered") -> str | None:
 
 def slim(card: dict[str, Any]) -> dict[str, Any]:
     """화면이 쓰는 값만 남긴다(JSON으로 왕복 가능한 모양). meta는 질문 갈래만."""
-    keep = {k: card[k] for k in ("status", "answer", "evidence_kind", "evidence_rows", "documents", "sources", "badges", "corrections", "suggestions", "column_labels", "unsupported_numbers", "notice")}
+    keep = {k: card[k] for k in ("status", "answer", "evidence_kind", "evidence_rows", "documents", "sources", "badges", "corrections", "suggestions", "column_labels", "parts", "how", "unsupported_numbers", "notice")}
     keep["meta"] = {"intent": card["meta"].get("intent"), "ai_written": card["meta"].get("ai_written")}
     return json.loads(json.dumps(keep, ensure_ascii=False, default=str))
 
