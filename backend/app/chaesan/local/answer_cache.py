@@ -49,6 +49,7 @@ def is_cacheable(card: AnswerCard) -> bool:
         and not meta.get("no_ai")
         and not meta.get("hangul_number")
         and not meta.get("cache")
+        and not meta.get("live")  # 실시간 값은 금방 낡는다
     )
 
 
