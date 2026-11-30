@@ -349,7 +349,6 @@ def build_explain_prompt(
     caveats: Sequence[str],
     schema: Sequence[str] = (),
     queries: Sequence[str] = (),
-    evidence_kind: str = "table",
 ) -> tuple[str, str, str]:
     """(임무 문장, 데이터 블록, 지시문). 채산 말투는 여기(설명 생성 프롬프트)에만 둔다: 말투를 바꾸는 별도 LLM 호출을 만들면
     호출 수와 숫자가 변형될 위험이 늘기 때문이다."""
