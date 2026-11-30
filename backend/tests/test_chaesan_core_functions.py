@@ -655,3 +655,10 @@ def test_summary_adds_median_and_count_above_average() -> None:
     assert Decimal(25) in nums and Decimal(1) in nums
     odd, _ = summarize_table(rows[:3])
     assert "중앙값 20" in odd[0]
+
+
+def test_hour_columns_with_a_prefix_are_recognised() -> None:
+    from app.chaesan.core.answer import is_hour_column
+
+    assert is_hour_column("hour") and is_hour_column("obs_hour") and is_hour_column("OBS_HOUR")
+    assert not is_hour_column("hours_total") and not is_hour_column("hourly")
