@@ -284,3 +284,11 @@ test("how: 실시간 값 답은 AI 없이 코드가 공개 API 값을 그대로 
   assert.deepEqual(h.steps.map((s) => s.who), ["코드", "코드", "코드"]);
   assert.match(h.steps[2].text, /AI는 쓰지 않았어요/);
 });
+
+test("how: 평소 값 답은 예보가 아니라 지난 기록을 센 것이고 AI는 쓰지 않았다고 보인다", async () => {
+  const { howOf } = await import("../js/view-model.js");
+  const h = howOf({ datasets: ["올림픽공원 연계 데이터"], kind: "usual", found: 3 });
+  assert.deepEqual(h.steps.map((s) => s.who), ["코드", "코드", "코드"]);
+  assert.match(h.steps[0].text, /예보 자료는 연결돼 있지 않아요/);
+  assert.match(h.steps[2].text, /AI는 쓰지 않았어요/);
+});
