@@ -17,11 +17,15 @@ from typing import Any, Final
 
 import httpx
 
-from app.chaesan.core.ports import Holiday, HolidaySource, WeatherHour, WeatherSource
+from app.chaesan.core.ports import Holiday, HolidaySource, MidDay, MidSource, WeatherHour, WeatherSource
 
 logger = logging.getLogger(__name__)
 HOLIDAY_URL: Final = "https://apis.data.go.kr/B090041/openapi/service/SpcdeInfoService/getRestDeInfo"
 WEATHER_URL: Final = "https://apis.data.go.kr/1360000/VilageFcstInfoService_2.0/getVilageFcst"
+MID_BASE: Final = "https://apis.data.go.kr/1360000/MidFcstInfoService"
+MID_TEMP_REG: Final = "11B10101"  # 서울(기온 구역)
+MID_LAND_REG: Final = "11B00000"  # 서울, 인천, 경기(날씨, 강수 구역). 송파구 전용 예보는 없어 서울 기준이다
+MID_FIRST_DAY, MID_LAST_DAY = 3, 10  # 발표일 기준 며칠 뒤 값을 읽을지(없는 날은 건너뛴다)
 TIMEOUT_S: Final = 8.0
 HOLIDAY_TTL_S: Final = 86400.0
 WEATHER_TTL_S: Final = 1200.0
@@ -136,6 +140,77 @@ class DataGoKrWeather(_Client):
             return None
         self._last = (self._clock(), base, hours)
         return hours
+
+
+def mid_bases(now: datetime) -> list[str]:
+    """중기예보 발표 시각(06시, 18시) 후보를 최신순으로 3개(tmFc). 발표 직후에는 자료가 늦을 수 있어 이전 것으로 물러난다."""
+    out: list[str] = []
+    cur = now.replace(minute=0, second=0, microsecond=0)
+    while len(out) < 3:
+        for hour in (18, 6):
+            cand = cur.replace(hour=hour)
+            if cand <= now - timedelta(minutes=30) and len(out) < 3 and cand.strftime("%Y%m%d%H00") not in out:
+                out.append(cand.strftime("%Y%m%d%H00"))
+        cur -= timedelta(days=1)
+    return sorted(out, reverse=True)
+
+
+def _int(v: Any) -> int | None:
+    return int(v) if isinstance(v, int | float) and not isinstance(v, bool) else None
+
+
+class DataGoKrMid(_Client):
+    def __init__(
+        self, key: str, *, transport: httpx.AsyncBaseTransport | None = None, clock: Callable[[], float] = time.monotonic
+    ) -> None:
+        super().__init__(key, transport, clock)
+        self._last: tuple[float, list[MidDay]] | None = None
+
+    async def _one(self, op: str, reg: str, tm: str) -> dict[str, Any] | None:
+        body = await self._get(f"{MID_BASE}/{op}", {"regId": reg, "tmFc": tm, "pageNo": 1, "numOfRows": 10, "dataType": "JSON"})
+        if body is None:
+            return None
+        items = _items(body)
+        return items[0] if items else None
+
+    async def days(self, now: datetime) -> list[MidDay] | None:
+        if self._last is not None and self._clock() - self._last[0] < WEATHER_TTL_S:
+            return self._last[1]
+        for tm in mid_bases(now):
+            try:
+                temp = await self._one("getMidTa", MID_TEMP_REG, tm)
+                land = await self._one("getMidLandFcst", MID_LAND_REG, tm)
+                if temp is None or land is None:
+                    continue  # 이 발표분은 아직 없다: 이전 발표분으로 물러난다
+                base = datetime.strptime(tm[:8], "%Y%m%d").date()
+                out: list[MidDay] = []
+                for n in range(MID_FIRST_DAY, MID_LAST_DAY + 1):
+                    rain = (
+                        [_int(land.get(f"rnSt{n}Am")), _int(land.get(f"rnSt{n}Pm"))] if n <= 7 else [_int(land.get(f"rnSt{n}"))]
+                    )
+                    chance = max((r for r in rain if r is not None), default=None)
+                    sky = land.get(f"wf{n}Pm") if n <= 7 else land.get(f"wf{n}")
+                    day = MidDay(
+                        base + timedelta(days=n),
+                        _int(temp.get(f"taMin{n}")),
+                        _int(temp.get(f"taMax{n}")),
+                        chance,
+                        sky if isinstance(sky, str) else None,
+                    )
+                    if day.temp_min is not None or day.temp_max is not None or day.sky is not None:
+                        out.append(day)
+            except (KeyError, ValueError, TypeError) as exc:
+                logger.warning("mid forecast parse failed: %s", type(exc).__name__)
+                return None
+            if out:
+                self._last = (self._clock(), out)
+                return out
+        return None
+
+
+def make_mid_source() -> MidSource | None:
+    key = os.getenv("DATA_GO_KR_KEY", "").strip()
+    return DataGoKrMid(key) if key else None
 
 
 def make_holiday_source() -> HolidaySource | None:
