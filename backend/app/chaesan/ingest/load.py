@@ -42,6 +42,7 @@ type Out = tuple[str, str, Callable[[str], convert.Converted]]
 _SIMPLE: Final[dict[str, tuple[str, Callable[[str], convert.Converted]]]] = {
     "text": ("TEXT", convert.text),
     "int": ("INTEGER", convert.integer),
+    "real": ("REAL", convert.real),
     "date": ("TEXT", convert.iso_date),
     "datetime": ("TEXT", convert.iso_datetime),
     "yyyymmdd": ("TEXT", convert.yyyymmdd),
