@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ipaddress
+import os
 import time
 from collections import defaultdict, deque
 
@@ -49,6 +50,11 @@ def client_ip(request: Request) -> str:
     CF-Connecting-IP를 신뢰한다. 외부에서 직접 붙은 요청의 헤더(X-Forwarded-For 등)는 위조될 수 있어 무시한다.
     값이 IP 모양이 아니면 헤더를 버리고 연결 상대를 쓴다(프록시를 쓸 때는 프록시가 이 헤더를 직접 덮어써야 한다)."""
     peer = request.client.host if request.client else "unknown"
+    if os.environ.get("TRUST_FORWARDED_FOR", "").strip().lower() == "on" and peer not in _LOOPBACK:
+        # 허깅페이스 Spaces처럼 모든 요청이 플랫폼 프록시를 거치는 배포: 프록시가 덧붙인 가장 마지막 항목만 믿는다
+        # (앞쪽 항목은 사용자가 위조할 수 있다). 프록시가 없는 환경에서는 켜지 않는다.
+        last = request.headers.get("x-forwarded-for", "").split(",")[-1].strip()
+        return (_bucket_ip(last) if last else None) or peer
     if peer in _LOOPBACK:
         forwarded = request.headers.get("cf-connecting-ip")
         return (_bucket_ip(forwarded) if forwarded else None) or peer
