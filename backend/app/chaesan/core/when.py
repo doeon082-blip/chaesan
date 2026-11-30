@@ -114,9 +114,10 @@ def _period(msg: str, today: date, data_range: tuple[date, date] | None, prefer:
         return When(*_month(prev_end.year, prev_end.month), f"지난달({prev_end.year}년 {prev_end.month}월)")
     if re.search(r"이번\s*달", msg):
         return When(today.replace(day=1), today, f"이번 달({today.year}년 {today.month}월)")
-    if re.search(r"다음\s*달|내달|익월", msg):  # 예측 질문: 다음 달 한 달
+    nm = re.search(r"(?:다음\s*달|내달|익월)(?:\s*(3[01]|[12]\d|0?[1-9])\s*일(?!\s*요))?", msg)
+    if nm:  # 다음 달 한 달, 또는 '다음 달 5일'처럼 그달의 하루
         nxt = _month_end(today.year, today.month) + timedelta(days=1)
-        return When(*_month(nxt.year, nxt.month), f"다음 달({nxt.year}년 {nxt.month}월)")
+        return _span(nxt.year, nxt.month, nm.group(1), f"다음 달({nxt.year}년 {nxt.month}월)")
     next_year = bool(re.search(r"내년|명년", msg))
     last_year = bool(re.search(r"작년|지난\s*해", msg))
     this_year = bool(re.search(r"올해|금년", msg))
