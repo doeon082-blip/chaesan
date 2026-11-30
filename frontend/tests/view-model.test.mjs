@@ -254,3 +254,18 @@ test("parts: 나뉜 답은 결론, 풀이, 주의로 받고 복사 글에서도 
   const hidden = toViewModel({ status: "answered", answer: "x", unsupported_numbers: ["9"], parts: { headline: "결론", points: ["a"], note: "" } });
   assert.equal(hidden.parts, null); // 숫자 미확인이면 나뉜 답도 숨긴다
 });
+
+test("how: 단계마다 AI와 코드를 구분하고, 숫자 대조에 걸리면 그렇게 밝힌다", async () => {
+  const { howOf, toViewModel } = await import("../js/view-model.js");
+  assert.equal(howOf(null), null);
+  assert.equal(howOf({ datasets: [] }), null);
+  const ok = howOf({ datasets: ["테니스장"], sql: "SELECT 1", found: 12, kind: "table", ai_wrote: true, numbers_ok: true });
+  assert.deepEqual(ok.steps.map((s) => s.who), ["AI", "코드", "AI", "코드"]);
+  assert.equal(ok.sql, "SELECT 1");
+  const bad = howOf({ datasets: ["기사"], found: 3, kind: "documents", ai_wrote: false, numbers_ok: false });
+  assert.equal(bad.steps[2].who, "코드");
+  assert.equal(bad.sql, "");
+  assert.match(bad.steps[3].text, /숫자를 뺐어요/);
+  const vm = toViewModel({ status: "unknown", answer: "x", how: { datasets: ["a"], found: 1, kind: "table", ai_wrote: true, numbers_ok: true } });
+  assert.equal(vm.how, null); // 모른다 카드에는 만든 과정을 붙이지 않는다
+});
