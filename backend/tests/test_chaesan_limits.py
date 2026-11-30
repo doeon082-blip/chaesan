@@ -178,3 +178,48 @@ def test_static_files_revalidate_while_api_answers_are_never_stored() -> None:
         page = c.get("/")
     assert api.headers["cache-control"] == "no-store"
     assert page.headers["cache-control"] == "no-cache"  # ETag로 변경 여부만 확인한다
+
+
+# --------------------------------------------------------------------------- 답 평가(도움이 됐는지)
+
+
+def test_feedback_is_recorded_as_codes_only_and_never_reaches_the_llm() -> None:
+    llm = FakeLLM(UNKNOWN)
+    sink = Sink()
+    with make(DailyBudget(), sink, llm) as c:
+        r = c.post("/api/chaesan/feedback", json={"rating": "down", "lane": "data", "reason": "wrong_number"})
+        ok = c.post("/api/chaesan/feedback", json={"rating": "up"})
+    assert r.status_code == 200 and r.json() == {"ok": True} and ok.status_code == 200
+    assert llm.calls == 0
+    ev = sink.events[0]
+    assert ev["feedback"] == "down" and ev["feedback_reason"] == "wrong_number" and ev["intent"] == "data"
+    assert sink.events[1]["feedback"] == "up" and sink.events[1]["feedback_reason"] is None
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"rating": "maybe"},
+        {"rating": "up", "lane": "../etc"},
+        {"rating": "up", "reason": "내 전화번호는 010-1234-5678"},  # 글자는 받지 않는다(코드만)
+        {"rating": "up", "question": "내 질문 원문"},  # 알 수 없는 칸 거부
+        {},
+    ],
+)
+def test_feedback_rejects_free_text_and_unknown_fields(payload: dict[str, Any]) -> None:
+    sink = Sink()
+    with make(DailyBudget(), sink) as c:
+        r = c.post("/api/chaesan/feedback", json=payload)
+    assert r.status_code == 422 and r.json() == {"detail": "평가 값이 올바르지 않아요."}
+    assert "feedback" not in sink.events[0]  # 거부된 값은 기록에도 남지 않는다
+
+
+def test_feedback_body_is_size_limited_and_json_only() -> None:
+    with make(DailyBudget()) as c:
+        big = c.post(
+            "/api/chaesan/feedback",
+            content=b'{"rating":"up","x":"' + b"a" * 20000 + b'"}',
+            headers={"content-type": "application/json"},
+        )
+        text = c.post("/api/chaesan/feedback", content=b'{"rating":"up"}', headers={"content-type": "text/plain"})
+    assert big.status_code == 413 and text.status_code == 415
