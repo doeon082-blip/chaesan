@@ -126,3 +126,8 @@ def test_questions_that_are_not_monthly_forecasts_keep_the_old_behaviour(env: Si
     far = run(make(env, ScriptedLLM()).ask("2030년 올림픽공원 주차 몇 대?"))
     assert far.meta["forecast"] is False  # 24개월보다 먼 미래는 예측하지 않는다
     assert MAX_HORIZON == 24
+
+
+def test_next_month_with_a_day_is_that_one_day() -> None:
+    when = parse_when("다음 달 5일 날씨 알려줘", date(2026, 11, 30))
+    assert when is not None and when.start == when.end == date(2026, 12, 5)
