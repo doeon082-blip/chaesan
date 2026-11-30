@@ -28,9 +28,26 @@ def _argument(sql: str, open_paren: int) -> str:
     return sql[open_paren + 1 :]
 
 
-def forbidden_aggregate(sql: str) -> str | None:
-    """합계를 구하면 안 되는 열에 SUM/TOTAL을 쓰면 거부 이유(한국어 한 문장), 아니면 None."""
+# 월별 기록 표: 기간 조건 없이 SUM하면 몇 년치를 다 더한 뜻 없는 큰 수가 된다
+TIME_SERIES_TABLES: Final = ("t_15131671", "t_15133891")
+_ASKS_TOTAL: Final = re.compile(r"총|전체|합계|모두|통틀어|누적|지금까지|합쳐|다 더")
+
+
+def forbidden_aggregate(sql: str, question: str = "") -> str | None:
+    """뜻이 틀린 집계를 쓰면 거부 이유(한국어 한 문장), 아니면 None. 합계를 구하면 안 되는 열의 SUM/TOTAL,
+    그리고 질문이 합계나 전체를 묻지 않았는데 기간 조건 없이 월별 기록 전체를 더한 SUM."""
     lowered = sql.lower()
+    if (
+        question
+        and _SUM.search(sql)
+        and any(tb in lowered for tb in TIME_SERIES_TABLES)
+        and " where " not in f" {lowered} "
+        and "group by" not in lowered
+        and not _ASKS_TOTAL.search(question)
+    ):
+        return (
+            "질문이 합계나 기간을 묻지 않았는데 기간 조건 없이 전체 기록을 더했다. 기간을 좁히거나 이 자료로 답할 수 없다고 한다"
+        )
     for table, columns in STATE_COLUMNS.items():
         if table not in lowered:
             continue
