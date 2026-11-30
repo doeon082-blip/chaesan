@@ -22,12 +22,12 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Final
+from typing import Any, Final, Literal
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from starlette.middleware.gzip import GZipMiddleware
 from starlette.requests import ClientDisconnect
 from starlette.types import Scope
@@ -134,7 +134,24 @@ class AskIn(BaseModel):
     question: str = Field(min_length=1, max_length=MAX_QUESTION_LEN)
 
 
+FEEDBACK_PATH: Final = "/api/chaesan/feedback"
+
+
+class FeedbackIn(BaseModel):
+    """답 평가. 글자 칸이 없고 고를 수 있는 코드뿐이라 개인정보가 들어올 수 없다(알 수 없는 값은 거부)."""
+
+    model_config = ConfigDict(extra="forbid")
+    rating: Literal["up", "down"]
+    lane: Literal["history", "facility", "news", "org", "data", "other"] = "other"
+    reason: Literal["wrong_number", "unclear", "off_topic"] | None = None
+
+
 async def read_question(request: Request) -> AskIn:
+    """질문 본문을 읽는다(read_json의 질문용)."""
+    return await read_json(request, AskIn, f"질문은 1자 이상 {MAX_QUESTION_LEN}자 이하로 써 주세요.")
+
+
+async def read_json[M: BaseModel](request: Request, model: type[M], invalid_detail: str) -> M:
     """요청 본문을 **읽는 도중에** 크기를 제한하며 읽고 검사한다.
 
     왜: 요청 제한 미들웨어는 Content-Length 헤더만 보므로, 헤더 없이 조각(chunked)으로 큰 본문을 보내면 서버가 끝까지 읽어
@@ -153,9 +170,9 @@ async def read_question(request: Request) -> AskIn:
     except ClientDisconnect as exc:  # 보내는 도중 연결이 끊김: 서버 오류(500)가 아니라 잘못된 요청으로 끝낸다
         raise HTTPException(status_code=400, detail="요청을 끝까지 받지 못했어요.") from exc
     try:
-        return AskIn.model_validate_json(b"".join(chunks))
+        return model.model_validate_json(b"".join(chunks))
     except ValidationError as exc:  # 검증 상세(내부 필드 이름 등)는 돌려주지 않고 일반 문장만
-        raise HTTPException(status_code=422, detail=f"질문은 1자 이상 {MAX_QUESTION_LEN}자 이하로 써 주세요.") from exc
+        raise HTTPException(status_code=422, detail=invalid_detail) from exc
 
 
 class ChaesanRateLimit(RateLimitMiddleware):
@@ -164,6 +181,8 @@ class ChaesanRateLimit(RateLimitMiddleware):
     def _rule(self, request: Request) -> tuple[str, int, int]:
         if request.url.path == ASK_PATH:
             return "chaesan|ask", ASK_LIMIT_PER_MINUTE, 60
+        if request.url.path == FEEDBACK_PATH:
+            return "chaesan|feedback", 30, 60
         if request.url.path == DEMAND_API_PATH:
             return "chaesan|demand", 10, 60  # 키 추측 시도를 느리게 한다
         if not request.url.path.startswith("/api/"):
@@ -349,6 +368,13 @@ def create_app(
         if card.status == "error":
             raise HTTPException(status_code=503, detail=MSG_ERROR)
         return JSONResponse(json.loads(json.dumps(card.to_dict(), ensure_ascii=False, default=str)))
+
+    @app.post(FEEDBACK_PATH)
+    async def feedback(request: Request) -> JSONResponse:
+        """답 평가(도움이 됨, 아쉬움과 이유 코드)를 사용 기록에 남긴다. 질문·답 글자는 받지도 않는다."""
+        body = await read_json(request, FeedbackIn, "평가 값이 올바르지 않아요.")
+        request.state.usage = {"feedback": body.rating, "feedback_reason": body.reason, "intent": body.lane}
+        return JSONResponse({"ok": True})
 
     @app.api_route(ASK_PATH, methods=["GET", "PUT", "PATCH", "DELETE"], include_in_schema=False)
     async def ask_wrong_method() -> Response:
