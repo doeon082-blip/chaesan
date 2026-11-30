@@ -114,13 +114,22 @@ def _period(msg: str, today: date, data_range: tuple[date, date] | None, prefer:
         return When(*_month(prev_end.year, prev_end.month), f"지난달({prev_end.year}년 {prev_end.month}월)")
     if re.search(r"이번\s*달", msg):
         return When(today.replace(day=1), today, f"이번 달({today.year}년 {today.month}월)")
+    if re.search(r"다음\s*달|내달|익월", msg):  # 예측 질문: 다음 달 한 달
+        nxt = _month_end(today.year, today.month) + timedelta(days=1)
+        return When(*_month(nxt.year, nxt.month), f"다음 달({nxt.year}년 {nxt.month}월)")
+    next_year = bool(re.search(r"내년|명년", msg))
     last_year = bool(re.search(r"작년|지난\s*해", msg))
     this_year = bool(re.search(r"올해|금년", msg))
     m = _MONTH.search(msg)
     if m:  # "작년 7월", "올해 3월"처럼 상대 연도가 붙으면 그 연도, 아니면 데이터 기준으로 정한다
         mo = int(m.group(1))
+        if next_year:
+            return _span(today.year + 1, mo, m.group(2), f"{today.year + 1}년 {mo}월")
         y = today.year - 1 if last_year else today.year if this_year else _resolve_month(mo, today, data_range, prefer)
         return _span(y, mo, m.group(2), f"{y}년 {mo}월")
+    if next_year:
+        y = today.year + 1
+        return When(date(y, 1, 1), date(y, 12, 31), f"내년({y}년)")
     if last_year:
         y = today.year - 1
         return When(date(y, 1, 1), date(y, 12, 31), f"작년({y}년)")
