@@ -3,7 +3,7 @@
   {"lane": "시설·이용", "question": "올림픽공원에서 자전거를 탈 수 있어요?", "expect": "answered"},
   {"lane": "데이터", "question": "올림픽공원 주차장에서 2024년 7월 시간대별 입차 합계는?", "expect": "answered"},
   {"lane": "소식", "question": "올림픽공원 새 소식을 알려줘", "expect": "answered"},
-  {"lane": "기관 정보", "question": "한체산 사전정보공표에는 어떤 자료가 있어?", "expect": "answered"},
+  {"lane": "기관 정보", "question": "한체산 사전정보공표 자료는 모두 몇 건이야?", "expect": "answered"},
   {"lane": "역사", "question": "한체산 연혁에서 2021년에는 어떤 일이 있었어?", "expect": "answered"},
   {"lane": "시설·이용", "question": "올림픽공원에서 반려견과 함께 입장할 수 있어요?", "expect": "answered"},
   {"lane": "데이터", "question": "미사경정공원 2024년 월별 주차 대수를 알려줘", "expect": "answered"},
