@@ -1,7 +1,7 @@
 // 시작점: 상태를 만들고, 조각들(입력창·그리기·스크롤·예시)을 연결하고, 첫 화면을 그린다.
 // 질문 원문은 브라우저 저장소를 포함해 어디에도 저장하지 않는다(기획서의 '원문 비저장'). 대화 기록은 이 페이지의 메모리에만 있다.
 
-import { askServer } from "./api.js";
+import { askServer, sendFeedback } from "./api.js";
 import { canCopyToClipboard, copyAnswer } from "./clipboard.js";
 import { createComposer } from "./composer.js";
 import { loadExamples } from "./examples.js";
@@ -11,7 +11,7 @@ import { startRotatingHint } from "./placeholder.js";
 import { initSettings } from "./settings-ui.js";
 import { renderSuggestions, renderThread } from "./render.js";
 import { scrollForNew } from "./scroll.js";
-import { addAnswer, addQuestion, clearChat, createStore, initialState, setStep, setView, toggleAnswer, toggleRows } from "./state.js";
+import { addAnswer, addQuestion, clearChat, createStore, initialState, setFeedback, setStep, setView, toggleAnswer, toggleRows } from "./state.js";
 import { failureViewModel, toViewModel } from "./view-model.js";
 import { detectOffline } from "./lib/mode.js";
 
@@ -62,6 +62,14 @@ const handlers = {
   onPick: (example) => pickExample(example),
   onRetry: (id) => retry(id),
   onCopy: copyAnswer,
+  // 답 평가: 아쉬웠다고만 하면 이유를 한 번 더 묻고, 그 밖에는 바로 보낸다. 서버에는 평가, 갈래, 이유 코드만 간다.
+  onFeedback: (id, rating, reason) => {
+    const message = store.get().messages.find((m) => m.id === id);
+    if (!message) return;
+    if (rating === "down" && !reason) return store.update((s) => setFeedback(s, id, "asking"));
+    store.update((s) => setFeedback(s, id, "done"));
+    sendFeedback(rating, message.vm.lane, reason);
+  },
 };
 
 store.subscribe((state) => {
