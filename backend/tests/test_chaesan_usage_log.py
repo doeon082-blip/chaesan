@@ -184,3 +184,20 @@ def test_daily_summary_is_saved_in_a_separate_database(tmp_path: Path) -> None:
         rows = con.execute("SELECT day, summary FROM usage_daily").fetchall()
     assert len(rows) == 1 and rows[0][0] == "2026-11-28" and json.loads(rows[0][1])["asks"] == 1
     assert "q_hash" not in rows[0][1]  # 질문별 가명 값도 장기 집계에는 넣지 않는다(건수만)
+
+
+def test_usage_line_is_also_printed_to_stdout_when_enabled(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """파일이 사라지는 서버를 위해 같은 줄을 표준 출력에도 낸다(원문 없는 기록만)."""
+    from app.chaesan.local.usage_log import FileUsageLog
+
+    log = FileUsageLog(tmp_path)
+    monkeypatch.delenv("USAGE_LOG_STDOUT", raising=False)
+    log.record({"path": "/api/chaesan/ask", "status_code": 200})
+    assert "USAGE" not in capsys.readouterr().out
+    monkeypatch.setenv("USAGE_LOG_STDOUT", "on")
+    log.record({"path": "/api/chaesan/ask", "status_code": 200})
+    out = capsys.readouterr().out
+    assert out.startswith("USAGE {") and '"status_code":200' in out
+    log.close()
