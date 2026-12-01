@@ -11,6 +11,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
 import time
@@ -145,6 +146,8 @@ _MONTHLY_CARDS: Final = frozenset({"15131671", "15133891"})  # 월 단위 기록
 # 이 낱말이 든 질문은 AI의 일반 상식이 아니라 데이터로만 답한다(잡담 모드로 보내지 않는다)
 _PLACE_WORDS: Final = ("사람많", "붐비", "붐벼", "혼잡", "한산", "주말", "평일", "주차", "입장", "방문", "이용", "날씨")
 _CROWD_Q: Final = re.compile(r"사람|방문객|붐비|붐벼|혼잡|주차")
+LLM_CALL_TIMEOUT_S: Final = 30.0  # AI 한 번 호출의 최대 시간(어댑터 제한 22초보다 길게: 어댑터가 먼저 끊는 것이 정상)
+MSG_DB_DOWN: Final = "지금은 자료를 불러오지 못했어요. 잠시 뒤에 다시 물어봐 주세요."
 CLIMATE_SQL: Final = "SELECT temp_c FROM t_15164822 WHERE temp_c IS NOT NULL AND substr(obs_date, 6, 5) IN (?, ?, ?, ?, ?, ?, ?)"
 FORECAST_BADGE: Final = "예측값: 과거 기록으로 계산"
 LIVE_BADGE: Final = "공개 API 값: 저장하지 않음"
@@ -208,6 +211,7 @@ class _Ctx:
     intent: str = "unknown"
     plan_ok: bool = False
     hangul_number: bool = False
+    query_failed: bool = False  # SQL 실행이 실패한 적이 있는가(자료 창고 장애와 잘못된 SQL을 가르는 데 쓴다)
 
 
 @dataclass(slots=True)
@@ -417,6 +421,8 @@ class Engine:
             return await self._ask_without_ai(q, today, when, ranking, notes, ctx)
         plan, evidence = await self._plan_and_run(q, today, when, ranking, ctx)
         if plan is None:  # 계획을 두 번 시도했지만 쓸 만한 계획이 없다
+            if ctx.query_failed and not await self._db_alive():  # 자료 창고 장애를 '근거 없음'이라고 말하지 않는다
+                return AnswerCard("error", MSG_DB_DOWN, corrections=notes)
             return unknown_card(ranking, notes)
         if not plan.answerable or evidence is None or evidence.kind == "none":
             rescued = await self._doc_fallback(q, when, ranking, plan, ctx)  # AI가 놓친 문서를 코드 검색어로 한 번 더 찾는다
@@ -491,7 +497,13 @@ class Engine:
         ctx.calls += 1
         started = time.perf_counter()
         try:
-            res = await self._llm.chat_json(system, user, schema, max_tokens=max_tokens, temperature=temperature)
+            try:
+                res = await asyncio.wait_for(
+                    self._llm.chat_json(system, user, schema, max_tokens=max_tokens, temperature=temperature),
+                    LLM_CALL_TIMEOUT_S,
+                )
+            except TimeoutError as exc:  # 어댑터가 시간 제한을 못 지켜도 한 번의 AI 호출이 질문 전체를 붙잡지 않게 한다
+                raise LLMError("AI 응답 시간이 초과됐습니다.") from exc
         finally:  # 실패한 호출의 시간도 남긴다(시간 초과가 느린 응답의 흔한 원인이다)
             ctx.llm_ms.append(round((time.perf_counter() - started) * 1000))
         ctx.input_tokens += res.input_tokens
@@ -527,6 +539,7 @@ class Engine:
             except SqlRejected as exc:
                 feedback = f"SQL 검사를 통과하지 못했다({exc})"
             except _QueryFailed:
+                ctx.query_failed = True
                 feedback = "SQL 실행 오류(후보의 표·열 이름을 그대로 쓴다)"
         return None, None
 
@@ -924,6 +937,14 @@ class Engine:
             "ai_calls": 0,
         }
         return card
+
+    async def _db_alive(self) -> bool:
+        """자료 창고가 응답하는지 가볍게 확인한다(SELECT 1)."""
+        try:
+            await self._db.query("SELECT 1")
+        except Exception:
+            return False
+        return True
 
     @staticmethod
     def _vague_monthly(q: str, when: When | None, ranking: Any, top: Card | None) -> str | None:
