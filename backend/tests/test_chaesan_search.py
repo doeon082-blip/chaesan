@@ -347,3 +347,10 @@ def test_list_docs_in_period_edge_cases(db: SqliteDB) -> None:
     assert run(S.list_docs_in_period(db, source_ids=["15143220"], **kw)).hits == []  # 날짜 칸이 없는 문서는 기간 조건에서 빠진다
     far = run(S.list_docs_in_period(db, source_ids=["history"], weights=WEIGHTS, start=date(1850, 1, 1), end=date(1850, 12, 31)))
     assert (far.total, far.first_date) == (0, None)
+
+
+def test_price_question_endings_do_not_become_search_terms() -> None:
+    """회귀: '주차 요금은 얼마예요?'의 '얼마예요'가 검색어가 되어 있는 문서(주차 요금 안내)를 못 찾았다."""
+    from app.chaesan.core import keywords
+
+    assert keywords.content_terms("올림픽공원 주차 요금은 얼마예요?") == ["올림픽공원", "주차", "요금"]
