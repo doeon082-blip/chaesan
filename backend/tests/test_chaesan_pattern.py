@@ -303,3 +303,32 @@ def test_price_questions_are_not_mistaken_for_vague_count_questions() -> None:
         assert _NOT_QUANTITY.search(q), q
     assert _QUANTITY.search("주차 대수 알려줘") and not _NOT_QUANTITY.search("주차 대수 알려줘")
     assert not _QUANTITY.search("주차 요금은 얼마예요?")
+
+
+def test_database_failure_is_reported_as_a_service_problem_not_as_missing_evidence() -> None:
+    """회귀(오류 주입 시험): DB가 잠겨 SQL이 실패해도 '근거를 찾지 못했어요'라고 하지 않고 불러오지 못했다고 알린다."""
+    from app.chaesan.core.catalog import Card, Catalog
+    from app.chaesan.core.correct import Vocab
+    from app.chaesan.core.engine import MSG_DB_DOWN, Engine
+    from tests.test_chaesan_api import Clock, FakeLLM
+
+    card = Card(
+        id="15131671", name="월별주차현황", kind="file", loaded=True,
+        portal_url="https://www.data.go.kr/data/15131671/fileData.do", group="parking", tier="A", weight=1.0,
+        tier_reason="시험용", table="t_15131671", in_service=True, aggregate_tables=(), rows=72,
+        period_start="2023-01-01", period_end="2025-12-01", period_precision="month", last_data_date="2025-12-01",
+        caveats=(), example_questions=("a", "b", "c"), aliases=("주차",), flags=(), summary=None, source_kind=None,
+        body_available=None, columns=(),
+    )  # fmt: skip
+    plan = {
+        "intent": "data", "answerable": True, "card_ids": ["15131671"],
+        "sql": "SELECT year, month, cars FROM t_15131671 WHERE year = 2025", "search_terms": [],
+    }  # fmt: skip
+
+    class LockedDB:
+        async def query(self, sql: str, params: tuple[Any, ...] = ()) -> Any:
+            raise RuntimeError("database is locked")
+
+    e = Engine(db=LockedDB(), llm=FakeLLM(plan), clock=Clock(), catalog=Catalog({"15131671": card}, {}), vocab=Vocab({}, {}))  # type: ignore[arg-type]
+    got = asyncio.run(e.ask("올림픽공원 2025년 주차 대수를 알려줘"))
+    assert got.status == "error" and got.answer == MSG_DB_DOWN
