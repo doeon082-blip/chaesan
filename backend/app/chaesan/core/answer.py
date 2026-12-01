@@ -241,6 +241,9 @@ def _fmt(d: Decimal) -> str:
     return f"{d.quantize(Decimal('0.1'), rounding=ROUND_HALF_UP):,}"
 
 
+MAX_RATIO_SHOWN: Final = Decimal(20)
+
+
 def summarize_table(rows: Sequence[dict[str, Any]], *, capped: bool = False) -> tuple[list[str], list[Decimal]]:
     """숫자 열이 있는 조회 결과(3행 이상)를 코드가 요약한다. 돌려주는 값: (LLM에게 줄 줄 목록, 요약에 나온 숫자 목록).
     숫자 목록은 숫자 대조의 허용 값에 더한다. 요약할 수 없으면 ([], []).
@@ -298,7 +301,8 @@ def summarize_table(rows: Sequence[dict[str, Any]], *, capped: bool = False) -> 
             "큰 순서 3개: " + ", ".join(f"{lab} {_fmt(v or Decimal(0))}" for lab, v in ranked),
         ]
         nums = [total, average, median, Decimal(above), top_v, low_v, *[v or Decimal(0) for _, v in ranked], Decimal(len(rows))]
-    if low_v > 0 and top_v > low_v:
+    if low_v > 0 and top_v > low_v and top_v / low_v <= MAX_RATIO_SHOWN:
+        # 20배를 넘는 배율은 서로 다른 구분(월회원과 일일입장 등)을 견준 뜻 없는 값인 경우가 많아 말하지 않는다
         ratio = (top_v / low_v).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
         lines.append(f"가장 큰 값은 가장 작은 값의 약 {ratio}배")
         nums += [ratio, ratio.quantize(Decimal(1), rounding=ROUND_HALF_UP)]

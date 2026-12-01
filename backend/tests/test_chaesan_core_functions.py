@@ -662,3 +662,13 @@ def test_hour_columns_with_a_prefix_are_recognised() -> None:
 
     assert is_hour_column("hour") and is_hour_column("obs_hour") and is_hour_column("OBS_HOUR")
     assert not is_hour_column("hours_total") and not is_hour_column("hourly")
+
+
+def test_huge_ratios_between_extremes_are_not_offered_as_insight() -> None:
+    from app.chaesan.core.answer import summarize_table
+
+    big = [{"kind": "월회원", "n": 380}, {"kind": "일일입장", "n": 36416}, {"kind": "x", "n": 500}]
+    lines, _ = summarize_table(big)
+    assert not any("배" in line for line in lines)  # 95배는 비교 대상이 달라 의미가 없다
+    small = [{"m": "1월", "n": 100}, {"m": "2월", "n": 150}, {"m": "3월", "n": 300}]
+    assert any("약 3.0배" in line for line in summarize_table(small)[0])
