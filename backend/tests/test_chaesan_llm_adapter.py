@@ -155,8 +155,9 @@ def test_make_llm_selects_by_environment(monkeypatch: pytest.MonkeyPatch) -> Non
         make_llm()
     monkeypatch.setenv("LLM_PROVIDER", "workers_ai")
     monkeypatch.setenv("CLOUDFLARE_ACCOUNT_ID", "")
-    with pytest.raises(ValueError, match="CLOUDFLARE_ACCOUNT_ID"):  # 설정이 비면 조용히 넘어가지 않고 시작할 때 멈춘다
-        make_llm()
+    from app.chaesan.local.llm import UnavailableLLM
+
+    assert isinstance(make_llm(), UnavailableLLM)  # 설정이 비면 서버가 죽지 않고 AI 없는 경로로 답한다(예전에는 시작할 때 멈췄다)
 
 
 # --------------------------------------------------------------------------- 범용 어댑터와 제공자 넘기기
@@ -277,3 +278,16 @@ def test_make_llm_builds_the_chain_from_settings(monkeypatch: Any) -> None:
     monkeypatch.setenv("LLM_FALLBACKS", "nope")
     with pytest.raises(ValueError, match="LLM_FALLBACKS"):
         mod.make_llm()
+
+
+def test_make_llm_skips_providers_without_keys_and_never_crashes_the_server(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.chaesan.local.llm import UnavailableLLM, make_llm
+
+    monkeypatch.setenv("LLM_PROVIDER", "openai_compat")
+    monkeypatch.delenv("OPENAI_COMPAT_API_KEY", raising=False)
+    monkeypatch.delenv("LLM_FALLBACKS", raising=False)
+    llm = make_llm()
+    assert isinstance(llm, UnavailableLLM)
+    with pytest.raises(LLMError) as err:
+        asyncio.run(llm.chat_json("s", "u", {}, max_tokens=10, temperature=0))
+    assert err.value.quota is True  # 엔진이 AI 없는 경로로 답하게 한다
