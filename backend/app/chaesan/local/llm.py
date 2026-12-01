@@ -287,7 +287,9 @@ class FallbackLLM:
             self.label = str(getattr(provider, "label", self.label))
             self._resting.pop(i, None)
             return result
-        raise LLMError(PUBLIC_ERROR, quota=all(e.quota for e in errors))
+        # 제공자가 둘 이상인데 모두 실패했다: 한도든 장애든 AI 없는 경로(코드로 답하는 질문, 문서 목록, 안내)로 넘긴다.
+        # 오류 카드만 보이는 것보다 낫다. 제공자가 하나뿐이면 예전처럼 한도일 때만 그렇게 한다.
+        raise LLMError(PUBLIC_ERROR, quota=len(self._providers) > 1 or all(e.quota for e in errors))
 
 
 GEMINI_BASE_URL: Final = "https://generativelanguage.googleapis.com/v1beta/openai"  # 구글 제미나이의 OpenAI 호환 주소
