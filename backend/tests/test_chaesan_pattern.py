@@ -293,3 +293,13 @@ def test_vague_parking_question_gets_computed_values_and_a_forecast() -> None:
     got = asyncio.run(e.ask("주차 대수 알려줘"))
     assert got.status == "answered" and "가장 최근인 2025년 12월" in got.answer and "다음 달(2026년 1월)" in got.answer
     assert got.meta["llm_calls"] == 0 and len(got.evidence_rows) == 2
+
+
+def test_price_questions_are_not_mistaken_for_vague_count_questions() -> None:
+    """회귀: '주차 요금은 얼마예요?'가 막연한 주차 대수 질문으로 읽혀 주차 대수로 답했다."""
+    from app.chaesan.core.engine import _NOT_QUANTITY, _QUANTITY
+
+    for q in ("올림픽공원 주차 요금은 얼마예요?", "주차 요금 할인 대상은?", "주차 무료 시간은?"):
+        assert _NOT_QUANTITY.search(q), q
+    assert _QUANTITY.search("주차 대수 알려줘") and not _NOT_QUANTITY.search("주차 대수 알려줘")
+    assert not _QUANTITY.search("주차 요금은 얼마예요?")
