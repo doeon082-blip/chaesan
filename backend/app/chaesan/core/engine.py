@@ -36,6 +36,7 @@ from app.chaesan.core.answer import (
     join_parts,
     numbers_in,
     parse_answer_parts,
+    rows_sentence,
     summarize_table,
     unsupported_derived,
 )
@@ -437,6 +438,16 @@ class Engine:
             return unknown_card(ranking, notes)
         if evidence is None or evidence.kind == "none":
             await self._record(now, "no_evidence", plan.intent, ranking, q, plan.card_ids)
+            doc_sources = [i for i in plan.card_ids if i in DOC_SOURCES]
+            if doc_sources and when is not None:
+                # '최근 소식'인데 그 기간(최근 30일)에 기록이 없다: 없다고만 하지 않고 가장 최근 기록 몇 건을 보여 준다(코드가 정렬)
+                cands = {c.card.id: c.card for c in ranking.candidates}
+                listed = await self._doc_list_fallback(q, None, doc_sources, plan, cands, ctx)
+                if listed is not None:
+                    try:
+                        return await self._finish(q, today, None, listed[1], notes, ctx)
+                    except _NotAnswering:
+                        pass
             latest = await self._latest_outside_window(plan, when, today, ctx)
             return unknown_card(ranking, notes, latest)
         if evidence.kind == "documents" and not self._hits_mention_question(q, evidence, ranking):
@@ -1224,6 +1235,10 @@ class Engine:
         count = len(ev.rows) if ev.rows else len(ev.hits)
         unsupported: list[str] = []
         answer = ev.fallback_text or fallback_answer("table" if ev.rows else "documents", count, ev.first_date, ev.last_date)
+        if not ev.fallback_text and ev.rows:  # 결과가 적은 표는 '표로 정리했어요' 대신 값을 코드가 한 문장으로 읽어 준다
+            row_columns = tuple(c for owner in ev.cards for c in owner.columns)
+            row_keys = sorted({k for r in ev.rows for k in r})
+            answer = rows_sentence(ev.rows, column_labels(row_columns, row_keys)) or answer
         parts: dict[str, Any] = {}
         try:
             data = await self._llm_json(

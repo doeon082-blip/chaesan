@@ -162,14 +162,14 @@ def test_wrong_number_is_removed_and_table_kept(env: SimpleNamespace) -> None:
     assert card.status == "answered"
     assert card.unsupported_numbers == ["9,999"]
     assert "9,999" not in card.answer
-    assert card.answer.startswith("관련 자료 3건을 표로")  # 숫자 없는 대체 답
+    assert card.answer.startswith("조회한 결과는")  # 숫자 없는 대체 답(결과가 3행 이하면 코드가 표의 값을 읽어 줌)
     assert len(card.evidence_rows) == 3  # 근거 표는 그대로
 
 
 @pytest.mark.parametrize("text", ["이십 명이 왔어요", "삼백 건이에요", "열 명 정도예요"])
 def test_hangul_numbers_are_replaced(env: SimpleNamespace, text: str) -> None:
     card = run(make(env, ScriptedLLM(plan(card_ids=["15133891"], sql=TENNIS_SQL), {"answer": text})).ask(TENNIS_Q))
-    assert card.answer.startswith("관련 자료")
+    assert card.answer.startswith("조회한 결과는")
     assert card.meta["hangul_number"] is True
 
 
@@ -387,7 +387,7 @@ def test_explanation_failure_still_returns_evidence(env: SimpleNamespace) -> Non
     llm = ScriptedLLM(plan(card_ids=["15133891"], sql=TENNIS_SQL), "이건 JSON이 아니다")
     card = run(make(env, llm).ask(TENNIS_Q))
     assert card.status == "answered"
-    assert card.answer.startswith("관련 자료 3건을")
+    assert card.answer.startswith("조회한 결과는")
     assert len(card.evidence_rows) == 3
 
 
