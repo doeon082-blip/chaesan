@@ -152,6 +152,20 @@ class WorkersAILLM:
         return await _complete(self._url, self._headers, payload, self._timeout, self._transport)
 
 
+def strictify(schema: Any) -> Any:
+    """엄격한 구조화 출력(strict)을 요구하는 제공자(Groq 등)용 사본: 모든 object에 additionalProperties=false를 두고
+    properties의 모든 칸을 required에 넣는다. 원본 스키마는 바꾸지 않는다(다른 제공자는 원본을 그대로 쓴다)."""
+    if isinstance(schema, dict):
+        out = {k: strictify(v) for k, v in schema.items()}
+        if out.get("type") == "object" and isinstance(out.get("properties"), dict):
+            out["additionalProperties"] = False
+            out["required"] = list(out["properties"])
+        return out
+    if isinstance(schema, list):
+        return [strictify(v) for v in schema]
+    return schema
+
+
 class OpenAICompatLLM:
     """OpenAI 호환 `/chat/completions`를 내는 아무 제공자(Groq, OpenRouter, Gemini의 호환 주소 등)를 설정만으로 붙이는 어댑터.
 
@@ -196,8 +210,14 @@ class OpenAICompatLLM:
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
             "temperature": temperature,
             "max_tokens": max_tokens,
-            "response_format": {"type": "json_schema", "json_schema": {"name": "chaesan", "strict": True, "schema": schema}},
+            "response_format": {
+                "type": "json_schema",
+                "json_schema": {"name": "chaesan", "strict": True, "schema": strictify(schema)},
+            },
         }
+        if "gpt-oss" in self._model:
+            # 추론 모델이라 생각 토큰이 max_tokens를 먼저 써서 JSON이 잘린다(로컬 gemma4와 같은 문제). 생각을 줄인다
+            payload["reasoning_effort"] = "low"
         return await _complete(self._url, self._headers, payload, self._timeout, self._transport)
 
 
