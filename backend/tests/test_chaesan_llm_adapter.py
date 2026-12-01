@@ -340,3 +340,34 @@ def test_gemini_provider_uses_its_own_keys_and_is_skipped_when_empty(monkeypatch
     monkeypatch.setenv("GEMINI_MODEL", "gemini-test")
     llm = make_llm()
     assert getattr(llm, "label", "") == "gemini:gemini-test" and GEMINI_BASE_URL.startswith("https://")
+
+
+def test_retry_after_header_sets_a_short_rest_and_server_errors_rest_twenty_seconds() -> None:
+    from app.chaesan.local.llm import FallbackLLM, _retry_after
+
+    assert _retry_after(httpx.Response(429, headers={"retry-after": "7"})) == 7.0
+    assert _retry_after(httpx.Response(429)) is None
+    assert _retry_after(httpx.Response(503)) == 20.0
+    assert _retry_after(httpx.Response(429, headers={"retry-after": "99999"})) == 600.0  # 상한
+
+    class Fail:
+        label = "fail"
+
+        async def chat_json(self, *a: Any, **k: Any) -> Any:
+            raise LLMError("x", quota=True, retry_after=5.0)
+
+    class Ok:
+        label = "ok"
+
+        async def chat_json(self, *a: Any, **k: Any) -> Any:
+            from app.chaesan.core.ports import LLMResult
+
+            return LLMResult("{}", 1, 1)
+
+    now = [0.0]
+    chain = FallbackLLM([Fail(), Ok()], clock=lambda: now[0])
+    asyncio.run(chain.chat_json("s", "u", {}, max_tokens=1, temperature=0))  # 첫 제공자 실패 -> 둘째로
+    assert chain.label == "ok"
+    now[0] = 6.0  # 5초 뒤에는 첫 제공자를 다시 시도한다(예전에는 10분 동안 건너뛰었다)
+    order = [i for i in range(2) if chain._resting.get(i, 0.0) <= now[0]]
+    assert order == [0, 1]

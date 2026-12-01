@@ -44,6 +44,18 @@ _ACCOUNT_ID = re.compile(
 _MODEL_NAME = re.compile(r"@?[A-Za-z0-9._\-]+(?:/[A-Za-z0-9._\-]+)*")
 
 
+def _retry_after(resp: httpx.Response) -> float | None:
+    """실패한 응답에서 쉴 시간(초): Retry-After 헤더가 있으면 그 값, 서버 과부하(5xx)이면 20초, 모르면 None."""
+    raw = resp.headers.get("retry-after", "").strip()
+    try:
+        value = float(raw)
+    except ValueError:
+        value = 0.0
+    if value > 0:
+        return min(value, COOLDOWN_S)
+    return 20.0 if resp.status_code >= 500 else None
+
+
 async def _complete(
     url: str, headers: dict[str, str], payload: dict[str, Any], timeout: float, transport: httpx.AsyncBaseTransport | None
 ) -> LLMResult:
@@ -58,7 +70,7 @@ async def _complete(
     except httpx.HTTPStatusError as exc:
         # 상태 코드만 남긴다(401=토큰 문제, 429=한도, 5xx=상대 서버). 본문·주소·헤더는 남기지 않는다.
         logger.warning("llm call failed: HTTP %s", exc.response.status_code)
-        raise LLMError(PUBLIC_ERROR, quota=exc.response.status_code == 429) from exc
+        raise LLMError(PUBLIC_ERROR, quota=exc.response.status_code == 429, retry_after=_retry_after(exc.response)) from exc
     except (httpx.HTTPError, KeyError, IndexError, ValueError, TypeError) as exc:
         logger.warning("llm call failed: %s", type(exc).__name__)
         raise LLMError(PUBLIC_ERROR) from exc
@@ -268,7 +280,8 @@ class FallbackLLM:
                 result = await provider.chat_json(system, user, schema, max_tokens=max_tokens, temperature=temperature)
             except LLMError as exc:
                 errors.append(exc)
-                self._resting[i] = self._clock() + self._cooldown_s
+                rest = self._cooldown_s if exc.retry_after is None else min(max(exc.retry_after, 1.0), self._cooldown_s)
+                self._resting[i] = self._clock() + rest  # 분당 한도처럼 곧 풀리는 실패는 짧게만 쉰다
                 logger.warning("llm provider %s failed (quota=%s), trying next", getattr(provider, "label", i), exc.quota)
                 continue
             self.label = str(getattr(provider, "label", self.label))
