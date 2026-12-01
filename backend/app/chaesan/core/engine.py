@@ -440,7 +440,7 @@ class Engine:
             await self._record(now, "no_evidence", plan.intent, ranking, q, plan.card_ids)
             doc_sources = [i for i in plan.card_ids if i in DOC_SOURCES]
             if doc_sources and when is not None:
-                # '최근 소식'인데 그 기간(최근 30일)에 기록이 없다: 없다고만 하지 않고 가장 최근 기록 몇 건을 보여 준다(코드가 정렬)
+                # '최근 소식'의 기간(최근 30일)에 기록이 없다: 없다고만 하지 않고 가장 최근 기록을 보여 준다(정렬은 코드)
                 cands = {c.card.id: c.card for c in ranking.candidates}
                 listed = await self._doc_list_fallback(q, None, doc_sources, plan, cands, ctx)
                 if listed is not None:

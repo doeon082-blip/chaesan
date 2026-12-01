@@ -714,14 +714,16 @@ def test_vague_question_gets_group_representatives_as_candidates(env: SimpleName
 
 
 def test_empty_window_reports_the_latest_available_record(env: SimpleNamespace) -> None:
-    """'요즘 행사'는 마지막 소식이 2026-06-19라 최근 30일에는 없다. 그냥 '근거 없음'이 아니라 가장 최근 기록 날짜를 알려 준다."""
+    """'요즘 행사'는 마지막 소식이 2026-06-19라 최근 30일에는 없다. 가장 최근 기록을 보여 주며 답한다."""
     sink = ListSink()
-    llm = ScriptedLLM(plan(intent="news", card_ids=["15090715"], search_terms=["행사"]))
+    llm = ScriptedLLM(
+        plan(intent="news", card_ids=["15090715"], search_terms=["행사"]),
+        {"answer": "가장 최근 소식은 2026-06-19에 올라왔어요."},
+    )
     card = run(make(env, llm, sink=sink).ask("요즘 공원에 무슨 행사가 있어?"))
-    assert card.status == "unknown"
-    assert "최근 30일" in card.answer
+    assert card.status == "answered"
     assert "2026-06-19" in card.answer
-    assert card.meta["llm_calls"] == 1  # 설명은 부르지 않는다
+    assert card.documents  # 가장 최근 기록 목록이 근거로 붙는다
     assert [r["reason"] for r in sink.records] == ["no_evidence"]
 
 
