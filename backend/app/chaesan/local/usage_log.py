@@ -79,6 +79,10 @@ class FileUsageLog:
 
     def record(self, event: dict[str, Any]) -> None:
         line = json.dumps(event, ensure_ascii=False, separators=(",", ":"), default=str)
+        if os.getenv("USAGE_LOG_STDOUT", "").strip().lower() == "on":
+            # 파일이 재시작마다 사라지는 서버(Render 무료 등)에서는 같은 줄을 표준 출력에도 낸다: 호스팅의 로그 화면이 보관한다.
+            # 이 줄도 원문 없는 기록(build_event가 허용한 칸만)이다.
+            print("USAGE " + line, flush=True)
         try:
             with self._lock:
                 if self._handler is None:
