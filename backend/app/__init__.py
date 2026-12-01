@@ -1,1 +1,1 @@
-"""Festival curation backend application package."""
+"""채산(비공식 한체산 공개 데이터 길라잡이) 백엔드 패키지."""
