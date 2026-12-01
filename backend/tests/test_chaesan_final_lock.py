@@ -36,3 +36,11 @@ def test_lock_tag_gives_each_model_its_own_single_run(tmp_path: Path) -> None:
     assert "commit=" + commit in cloud.read_text(encoding="utf-8")
     with pytest.raises(FinalAlreadyRun):
         acquire_final_lock(cloud, commit)
+
+
+def test_select_questions_filters_by_set_and_keeps_everything_without_a_filter() -> None:
+    from eval.run_eval import select_questions
+
+    qs = [{"id": 1, "set": "A"}, {"id": 2, "set": "C"}, {"id": 3}]
+    assert [q["id"] for q in select_questions(qs, "C")] == [2]
+    assert [q["id"] for q in select_questions(qs, None)] == [1, 2, 3]
