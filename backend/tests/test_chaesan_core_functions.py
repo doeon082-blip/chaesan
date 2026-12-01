@@ -672,3 +672,10 @@ def test_huge_ratios_between_extremes_are_not_offered_as_insight() -> None:
     assert not any("배" in line for line in lines)  # 95배는 비교 대상이 달라 의미가 없다
     small = [{"m": "1월", "n": 100}, {"m": "2월", "n": 150}, {"m": "3월", "n": 300}]
     assert any("약 3.0배" in line for line in summarize_table(small)[0])
+
+
+def test_rows_sentence_does_not_put_commas_in_years_and_months() -> None:
+    from app.chaesan.core.answer import rows_sentence
+
+    text = rows_sentence([{"year": 2025, "month": 12, "cars": 76923}], {"year": "연도", "month": "월", "cars": "주차대수"})
+    assert "연도 2025" in text and "월 12" in text and "주차대수 76,923" in text
