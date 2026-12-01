@@ -73,7 +73,8 @@ async def _complete(
         raise LLMError(PUBLIC_ERROR, quota=exc.response.status_code == 429, retry_after=_retry_after(exc.response)) from exc
     except (httpx.HTTPError, KeyError, IndexError, ValueError, TypeError) as exc:
         logger.warning("llm call failed: %s", type(exc).__name__)
-        raise LLMError(PUBLIC_ERROR) from exc
+        # 시간 초과나 연결 실패는 잠깐의 혼잡인 경우가 많아 10분이 아니라 30초만 쉬게 한다
+        raise LLMError(PUBLIC_ERROR, retry_after=30.0 if isinstance(exc, httpx.TimeoutException) else None) from exc
     return LLMResult(text, int(usage.get("prompt_tokens", 0)), int(usage.get("completion_tokens", 0)))
 
 
