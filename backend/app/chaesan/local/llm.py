@@ -182,10 +182,12 @@ class OpenAICompatLLM:
         timeout: float | None = None,
         *,
         transport: httpx.AsyncBaseTransport | None = None,
+        label: str = "openai_compat",
     ) -> None:
-        base = (base_url or os.getenv("OPENAI_COMPAT_BASE_URL") or "").strip().rstrip("/")
-        key = (api_key or os.getenv("OPENAI_COMPAT_API_KEY") or "").strip()
-        name = (model or os.getenv("OPENAI_COMPAT_MODEL") or "").strip()
+        # 인자가 주어지면(빈 글자여도) 그 값을 쓴다: 제미나이 칸이 비었을 때 다른 제공자의 키로 넘어가지 않게
+        base = (base_url if base_url is not None else os.getenv("OPENAI_COMPAT_BASE_URL") or "").strip().rstrip("/")
+        key = (api_key if api_key is not None else os.getenv("OPENAI_COMPAT_API_KEY") or "").strip()
+        name = (model if model is not None else os.getenv("OPENAI_COMPAT_MODEL") or "").strip()
         if not base.startswith("https://") or len(base) < 12:
             raise ValueError("OPENAI_COMPAT_BASE_URL은 https로 시작하는 주소여야 합니다.")
         if not key:
@@ -195,7 +197,7 @@ class OpenAICompatLLM:
         self._url = f"{base}/chat/completions"
         self._headers = {"Authorization": f"Bearer {key}"}
         self._model = name
-        self.label = f"openai_compat:{name}"
+        self.label = f"{label}:{name}"
         self._timeout = timeout or WORKERS_AI_TIMEOUT_S
         self._transport = transport
 
@@ -275,10 +277,19 @@ class FallbackLLM:
         raise LLMError(PUBLIC_ERROR, quota=all(e.quota for e in errors))
 
 
+GEMINI_BASE_URL: Final = "https://generativelanguage.googleapis.com/v1beta/openai"  # 구글 제미나이의 OpenAI 호환 주소
+
+
+def make_gemini() -> OpenAICompatLLM:
+    """구글 제미나이(무료 API 키): GEMINI_API_KEY와 GEMINI_MODEL만 읽고 주소는 고정이다."""
+    return OpenAICompatLLM(GEMINI_BASE_URL, os.getenv("GEMINI_API_KEY") or "", os.getenv("GEMINI_MODEL") or "", label="gemini")
+
+
 _PROVIDERS: Final[dict[str, Callable[[], LLM]]] = {
     "ollama": OllamaLLM,
     "workers_ai": WorkersAILLM,
     "openai_compat": OpenAICompatLLM,
+    "gemini": make_gemini,
 }
 
 
@@ -289,7 +300,7 @@ def make_llm() -> LLM:
     names += [n.strip().lower() for n in (os.getenv("LLM_FALLBACKS") or "").split(",") if n.strip()]
     unknown = [n for n in names if n not in _PROVIDERS]
     if unknown:
-        raise ValueError("LLM_PROVIDER와 LLM_FALLBACKS는 ollama, workers_ai, openai_compat 중에서만 고를 수 있습니다.")
+        raise ValueError("LLM_PROVIDER와 LLM_FALLBACKS는 ollama, workers_ai, openai_compat, gemini 중에서만 고를 수 있습니다.")
     providers: list[LLM] = []
     for name in dict.fromkeys(names):  # 같은 이름 중복은 한 번만
         try:
