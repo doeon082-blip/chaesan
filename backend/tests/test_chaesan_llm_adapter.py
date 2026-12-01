@@ -324,3 +324,19 @@ def test_strictify_closes_every_object_without_touching_the_original() -> None:
     assert out["additionalProperties"] is False and out["required"] == ["a", "b"]
     assert out["properties"]["b"]["items"]["additionalProperties"] is False
     assert json.dumps(original, sort_keys=True) == snapshot  # 원본은 그대로
+
+
+def test_gemini_provider_uses_its_own_keys_and_is_skipped_when_empty(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.chaesan.local.llm import GEMINI_BASE_URL, UnavailableLLM, make_llm
+
+    monkeypatch.setenv("LLM_PROVIDER", "gemini")
+    monkeypatch.setenv("OPENAI_COMPAT_API_KEY", "other-provider-key")  # 다른 제공자의 키로 넘어가면 안 된다
+    monkeypatch.setenv("OPENAI_COMPAT_MODEL", "other-model")
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("GEMINI_MODEL", raising=False)
+    monkeypatch.delenv("LLM_FALLBACKS", raising=False)
+    assert isinstance(make_llm(), UnavailableLLM)
+    monkeypatch.setenv("GEMINI_API_KEY", "g-key")
+    monkeypatch.setenv("GEMINI_MODEL", "gemini-test")
+    llm = make_llm()
+    assert getattr(llm, "label", "") == "gemini:gemini-test" and GEMINI_BASE_URL.startswith("https://")
