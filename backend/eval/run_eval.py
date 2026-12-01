@@ -147,15 +147,30 @@ def summarize(questions: list[dict[str, Any]], cards: list[dict[str, Any]], grad
     return "\n".join(out)
 
 
-async def main_async(path: Path, limit: int | None, tag: str = "") -> None:
+QUOTA_STOP_AFTER = 3  # AI 사용량 한도 때문에 AI 없이 답한 질문이 연달아 이만큼이면 멈춘다(한도 소진이 점수로 둔갑하지 않게)
+
+
+def select_questions(questions: list[dict[str, Any]], only_set: str | None) -> list[dict[str, Any]]:
+    """--only-set: 문항의 set 표시(A 또는 C)로 거른다. 거르지 않으면 전부."""
+    return [q for q in questions if only_set is None or q.get("set") == only_set]
+
+
+async def main_async(path: Path, limit: int | None, tag: str = "", only_set: str | None = None) -> None:
     from app.chaesan.local.app import build_engine  # Ollama·DB가 필요해서 여기서 불러온다
 
-    questions = load_questions(path)[:limit]
+    questions = select_questions(load_questions(path), only_set)[:limit]
     engine = build_engine(record_demand=False)  # 평가용 질문이 개방 수요 기록을 오염시키지 않게
     cards: list[dict[str, Any]] = []
     graded: list[dict[str, Any]] = []
+    incomplete = False
+    skipped = 0
     for q in questions:
         card = (await engine.ask(q["question"])).to_dict()
+        skipped = skipped + 1 if card["meta"].get("no_ai") else 0
+        if skipped >= QUOTA_STOP_AFTER:  # 점수에 섞지 않고 여기서 멈춘다(이 질문부터는 평가에서 뺀다)
+            incomplete = True
+            print(f"\nAI 사용량 한도로 {QUOTA_STOP_AFTER}문항 연속 AI 없이 답해 시험을 중단합니다(평가 미완료).")
+            break
         g = grade(q, card)
         cards.append(card)
         graded.append(g)
@@ -164,10 +179,11 @@ async def main_async(path: Path, limit: int | None, tag: str = "") -> None:
         if not g["passed"]:
             print(f"       원인: {g['cause']} | 기대: {str(q['expected_answer'])[:70]}")
             print(f"       답  : {card['answer'][:110]}")
-    print("\n" + summarize(questions, cards, graded))
+    done = questions[: len(cards)]
+    print("\n" + summarize(done, cards, graded))
     out = BACKEND_DIR / "data" / f"eval_{path.stem}{tag}_results.json"
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps({"questions": questions, "cards": cards, "graded": graded}, ensure_ascii=False, indent=1), encoding="utf-8")
+    out.write_text(json.dumps({"questions": done, "cards": cards, "graded": graded, "incomplete": incomplete}, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"\n질문별 결과: {out}")
 
 
@@ -192,6 +208,7 @@ def main() -> None:
         default="",
         help="--final과 함께: 모델별로 잠금을 따로 둔다(예: workers_ai). 같은 문항을 다른 모델로 한 번 더 재는 평가에만 쓴다",
     )
+    parser.add_argument("--only-set", choices=["A", "C"], default=None, help="--final과 함께: 문항 묶음 하나(A 또는 C)만 돌린다")
     parser.add_argument("--regrade", type=Path, default=None, help="저장된 결과 파일을 모델 호출 없이 다시 채점")
     args = parser.parse_args()
     if args.regrade:
@@ -204,7 +221,7 @@ def main() -> None:
             raise SystemExit("--lock-tag는 영문 소문자, 숫자, 밑줄 20자 이내여야 합니다.")
         suffix = f"_{args.lock_tag}" if args.lock_tag else ""
         acquire_final_lock(BACKEND_DIR / "data" / f"eval_final{suffix}.lock")
-        asyncio.run(main_async(FINAL_FILE, None, f"final{suffix}"))
+        asyncio.run(main_async(FINAL_FILE, None, f"final{suffix}", args.only_set))
         return
     asyncio.run(main_async(args.file, args.limit, args.tag))
 
