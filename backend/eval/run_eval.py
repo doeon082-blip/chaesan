@@ -187,6 +187,11 @@ def main() -> None:
     parser.add_argument("--limit", type=int, default=None)
     parser.add_argument("--tag", default="", help="결과 파일 이름 뒤에 붙일 표시(같은 질문을 여러 번 돌릴 때)")
     parser.add_argument("--final", action="store_true", help="시험용 60문항을 한 번만 돌린다(잠금 파일로 두 번째 실행을 막는다)")
+    parser.add_argument(
+        "--lock-tag",
+        default="",
+        help="--final과 함께: 모델별로 잠금을 따로 둔다(예: workers_ai). 같은 문항을 다른 모델로 한 번 더 재는 평가에만 쓴다",
+    )
     parser.add_argument("--regrade", type=Path, default=None, help="저장된 결과 파일을 모델 호출 없이 다시 채점")
     args = parser.parse_args()
     if args.regrade:
@@ -195,8 +200,11 @@ def main() -> None:
     if args.final:
         if not FINAL_FILE.is_file():  # 문항 파일이 없으면 잠금도 만들지 않는다(실행하지 못한 시험이 시험으로 기록되면 안 된다)
             raise SystemExit(f"시험용 문항 파일이 없습니다: {FINAL_FILE.name}")
-        acquire_final_lock()
-        asyncio.run(main_async(FINAL_FILE, None, "final"))
+        if args.lock_tag and not re.fullmatch(r"[a-z0-9_]{1,20}", args.lock_tag):
+            raise SystemExit("--lock-tag는 영문 소문자, 숫자, 밑줄 20자 이내여야 합니다.")
+        suffix = f"_{args.lock_tag}" if args.lock_tag else ""
+        acquire_final_lock(BACKEND_DIR / "data" / f"eval_final{suffix}.lock")
+        asyncio.run(main_async(FINAL_FILE, None, f"final{suffix}"))
         return
     asyncio.run(main_async(args.file, args.limit, args.tag))
 
