@@ -138,7 +138,8 @@ NO_AI_BADGE: Final = "AI 없이 찾은 결과"
 _SUPERLATIVE: Final = re.compile(
     r"가장|제일|최대|최소|평균|언제|몇\s*월|추이|변화|비교|합계|총|전체|모두|전부|통틀|순위|늘|줄|많|적|높|낮|예측|예상|내년|올해|작년|지난"
 )
-_QUANTITY: Final = re.compile(r"대수|이용자|이용객|몇\s*(?:명|대)|얼마")  # 수량을 묻는 말
+_QUANTITY: Final = re.compile(r"대수|이용자|이용객|몇\s*(?:명|대)")  # 수량을 묻는 말('얼마'는 요금과 헷갈려 뺀다)
+_NOT_QUANTITY: Final = re.compile(r"요금|가격|비용|무료|할인|요율")  # 수량이 아니라 돈, 값을 묻는 말
 _MONTHLY_CARDS: Final = frozenset({"15131671", "15133891"})  # 월 단위 기록 자료(월별 주차, 테니스장)
 # 이 낱말이 든 질문은 AI의 일반 상식이 아니라 데이터로만 답한다(잡담 모드로 보내지 않는다)
 _PLACE_WORDS: Final = ("사람많", "붐비", "붐벼", "혼잡", "한산", "주말", "평일", "주차", "입장", "방문", "이용", "날씨")
@@ -929,6 +930,7 @@ class Engine:
             and top.id == "15131671"
             and len(squash_text(q)) <= 14
             and _QUANTITY.search(q)
+            and not _NOT_QUANTITY.search(q)
             and not _SUPERLATIVE.search(q)
         ):
             return f"어느 기간이 궁금하세요? 이 자료는 월 단위 기록({span})이에요. 예: '2025년 7월 {top.name}은 얼마였어?'"
