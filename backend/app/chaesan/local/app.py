@@ -66,8 +66,20 @@ API_CSP: Final = "default-src 'none'"  # API 응답은 아무것도 불러올 �
 DEMAND_API_PATH = "/api/chaesan/demand"  # 기관 담당자용 개방 수요 요약(ADMIN_KEY가 있어야 열린다)
 MIN_ADMIN_KEY_CHARS = 16  # 이보다 짧은 키는 쓰지 않는다(없는 것으로 보고 길을 닫는다)
 ASK_LIMIT_PER_MINUTE = 10  # 질문 한 번에 LLM을 최대 3번 부르므로 축제 앱의 일반 한도보다 엄격하게
-MAX_RUNNING = 2  # 동시에 처리하는 질문 수(로컬 LLM 한 대가 감당할 수준)
-MAX_WAITING = 4  # 처리 순서를 기다리는 질문 수. 넘치면 기다리게 하지 않고 바로 503
+
+
+def _limit(raw: str | None, default: int, high: int) -> int:
+    """환경변수 글자의 정수 설정(1~high). 없거나 이상하면 기본값."""
+    try:
+        return min(max(int((raw or "").strip() or default), 1), high)
+    except ValueError:
+        return default
+
+
+# 동시에 처리하는 질문 수(기본 2: 로컬 LLM 한 대 수준. 클라우드 AI면 4까지 올려도 된다)
+MAX_RUNNING = _limit(os.getenv("ASK_MAX_RUNNING"), 2, 8)
+# 처리 순서를 기다리는 질문 수. 넘치면 기다리게 하지 않고 바로 503
+MAX_WAITING = _limit(os.getenv("ASK_MAX_WAITING"), 4, 16)
 MSG_BUSY = "지금은 질문이 많아요. 잠시 후 다시 물어봐 주세요."
 
 
