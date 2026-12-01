@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import os
 import re
 import statistics
 import subprocess
@@ -166,7 +167,10 @@ async def main_async(path: Path, limit: int | None, tag: str = "", only_set: str
     skipped = 0
     for q in questions:
         card = (await engine.ask(q["question"])).to_dict()
-        card["meta"]["provider"] = engine.llm_label  # 어느 AI가 답했는지(대체 AI를 켠 평가에서 문항별로 구분한다)
+        card["meta"]["provider"] = engine.llm_label
+        pause = float(os.getenv("EVAL_PAUSE_S", "0") or 0)  # 분당 토큰 한도가 낮은 무료 AI를 잴 때 질문 사이를 띄운다
+        if pause > 0:
+            await asyncio.sleep(min(pause, 120.0))  # 어느 AI가 답했는지(대체 AI를 켠 평가에서 문항별로 구분한다)
         skipped = skipped + 1 if card["meta"].get("no_ai") else 0
         if skipped >= QUOTA_STOP_AFTER:  # 점수에 섞지 않고 여기서 멈춘다(이 질문부터는 평가에서 뺀다)
             incomplete = True
