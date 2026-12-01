@@ -550,3 +550,10 @@ def test_only_the_settings_files_touch_browser_storage_and_save_no_text() -> Non
     assert users == STORAGE_FILES, users
     store = (WEB / "js" / "settings-store.js").read_text(encoding="utf-8")
     assert "normalize(" in store  # 저장 전에 허용된 값만 남긴다
+
+
+def test_concurrency_settings_are_clamped_and_fall_back_on_garbage() -> None:
+    from app.chaesan.local.app import _limit
+
+    assert _limit(None, 2, 8) == 2 and _limit("", 2, 8) == 2 and _limit("abc", 2, 8) == 2
+    assert _limit("4", 2, 8) == 4 and _limit("99", 2, 8) == 8 and _limit("0", 2, 8) == 1
