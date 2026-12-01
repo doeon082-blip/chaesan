@@ -204,6 +204,16 @@ class OpenAICompatLLM:
 COOLDOWN_S: Final = 600.0  # 한도(429)나 장애로 실패한 제공자는 이 시간 동안 건너뛴다(매 질문마다 실패를 기다리지 않게)
 
 
+class UnavailableLLM:
+    """쓸 수 있는 AI 제공자가 하나도 없을 때(키 미입력). 부를 때마다 사용량 안내 경로로 넘기는 오류를 낸다.
+    서버는 시작되고 AI 없이 코드로 답하는 질문(날씨, 공휴일, 주차, 문서 목록 등)은 정상 동작한다."""
+
+    async def chat_json(
+        self, system: str, user: str, schema: dict[str, Any], *, max_tokens: int, temperature: float
+    ) -> LLMResult:
+        raise LLMError("AI 제공자가 설정되지 않았습니다.", quota=True)
+
+
 class FallbackLLM:
     """제공자 여러 개를 순서대로 시도한다. 앞이 한도나 장애로 실패하면 다음으로 넘기고, 실패한 제공자는 잠시 쉬게 한다.
 
@@ -260,5 +270,14 @@ def make_llm() -> LLM:
     unknown = [n for n in names if n not in _PROVIDERS]
     if unknown:
         raise ValueError("LLM_PROVIDER와 LLM_FALLBACKS는 ollama, workers_ai, openai_compat 중에서만 고를 수 있습니다.")
-    providers: list[LLM] = [_PROVIDERS[n]() for n in dict.fromkeys(names)]  # 같은 이름 중복은 한 번만
+    providers: list[LLM] = []
+    for name in dict.fromkeys(names):  # 같은 이름 중복은 한 번만
+        try:
+            providers.append(_PROVIDERS[name]())
+        except (
+            ValueError
+        ):  # 키가 비어 있는 제공자는 건너뛴다(서버가 죽지 않고 AI 없는 경로로 답한다). 키 값은 로그에 남기지 않는다
+            logger.warning("llm provider %s skipped: 설정(키)이 비어 있음", name)
+    if not providers:
+        return UnavailableLLM()
     return providers[0] if len(providers) == 1 else FallbackLLM(providers)
