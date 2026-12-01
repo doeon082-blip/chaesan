@@ -410,12 +410,15 @@ def build_explain_prompt(
     return "[근거]에 있는 사실만으로 시민의 질문에 친절하게 답한다.", data, instruction
 
 
-def _show_value(v: Any) -> str | None:
-    """표의 값을 사람이 읽는 글로: 정수는 쉼표, 소수는 100 이상이면 정수로, 아니면 한 자리까지. 없는 값은 None."""
+_PLAIN_KEYS: Final = re.compile(r"year|month|day|hour|date|연|월|일|시")  # 쉼표를 붙이지 않을 열(연도 2025, 월 12)
+
+
+def _show_value(v: Any, key: str = "") -> str | None:
+    """표의 값을 사람이 읽는 글로: 정수는 쉼표(연, 월, 일, 시 열과 1900~2100은 제외), 소수는 100 이상이면 정수, 아니면 한 자리."""
     if v is None or isinstance(v, bool):
         return None
     if isinstance(v, int):
-        return f"{v:,}"
+        return str(v) if _PLAIN_KEYS.search(key.lower()) or 1900 <= v <= 2100 else f"{v:,}"
     if isinstance(v, float):
         return f"{round(v):,}" if abs(v) >= 100 else f"{v:.1f}"
     return str(v)[:30] if str(v).strip() else None
@@ -428,7 +431,7 @@ def rows_sentence(rows: Sequence[dict[str, Any]], labels: Mapping[str, str]) -> 
         return ""
     parts = []
     for row in rows:
-        items = [f"{labels.get(k, k)} {s}" for k, v in row.items() if (s := _show_value(v)) is not None][:6]
+        items = [f"{labels.get(k, k)} {s}" for k, v in row.items() if (s := _show_value(v, k)) is not None][:6]
         if items:
             parts.append(", ".join(items))
     if not parts:
