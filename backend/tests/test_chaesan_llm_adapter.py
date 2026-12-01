@@ -291,3 +291,36 @@ def test_make_llm_skips_providers_without_keys_and_never_crashes_the_server(monk
     with pytest.raises(LLMError) as err:
         asyncio.run(llm.chat_json("s", "u", {}, max_tokens=10, temperature=0))
     assert err.value.quota is True  # 엔진이 AI 없는 경로로 답하게 한다
+
+
+def test_gpt_oss_models_get_low_reasoning_effort_and_others_do_not() -> None:
+    seen: list[dict[str, Any]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(json.loads(request.content))
+        return httpx.Response(200, json={"choices": [{"message": {"content": "{}"}}], "usage": {}})
+
+    from app.chaesan.local.llm import OpenAICompatLLM
+
+    for model in ("openai/gpt-oss-20b", "llama-3.3-70b-versatile"):
+        llm = OpenAICompatLLM("https://api.example.com/v1", "k", model, transport=httpx.MockTransport(handler))
+        asyncio.run(llm.chat_json("s", "u", {"type": "object"}, max_tokens=10, temperature=0))
+    assert seen[0].get("reasoning_effort") == "low" and "reasoning_effort" not in seen[1]
+
+
+def test_strictify_closes_every_object_without_touching_the_original() -> None:
+    from app.chaesan.local.llm import strictify
+
+    original = {
+        "type": "object",
+        "properties": {
+            "a": {"type": "string"},
+            "b": {"type": "array", "items": {"type": "object", "properties": {"c": {"type": "integer"}}}},
+        },
+        "required": ["a"],
+    }
+    snapshot = json.dumps(original, sort_keys=True)
+    out = strictify(original)
+    assert out["additionalProperties"] is False and out["required"] == ["a", "b"]
+    assert out["properties"]["b"]["items"]["additionalProperties"] is False
+    assert json.dumps(original, sort_keys=True) == snapshot  # 원본은 그대로
