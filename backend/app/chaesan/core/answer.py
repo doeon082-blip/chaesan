@@ -9,7 +9,7 @@ from __future__ import annotations
 import math
 import re
 import unicodedata
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Any, Final
@@ -241,6 +241,9 @@ def _fmt(d: Decimal) -> str:
     return f"{d.quantize(Decimal('0.1'), rounding=ROUND_HALF_UP):,}"
 
 
+MAX_RATIO_SHOWN: Final = Decimal(20)
+
+
 def summarize_table(rows: Sequence[dict[str, Any]], *, capped: bool = False) -> tuple[list[str], list[Decimal]]:
     """숫자 열이 있는 조회 결과(3행 이상)를 코드가 요약한다. 돌려주는 값: (LLM에게 줄 줄 목록, 요약에 나온 숫자 목록).
     숫자 목록은 숫자 대조의 허용 값에 더한다. 요약할 수 없으면 ([], []).
@@ -298,7 +301,8 @@ def summarize_table(rows: Sequence[dict[str, Any]], *, capped: bool = False) -> 
             "큰 순서 3개: " + ", ".join(f"{lab} {_fmt(v or Decimal(0))}" for lab, v in ranked),
         ]
         nums = [total, average, median, Decimal(above), top_v, low_v, *[v or Decimal(0) for _, v in ranked], Decimal(len(rows))]
-    if low_v > 0 and top_v > low_v:
+    if low_v > 0 and top_v > low_v and top_v / low_v <= MAX_RATIO_SHOWN:
+        # 20배를 넘는 배율은 서로 다른 구분(월회원과 일일입장 등)을 견준 뜻 없는 값인 경우가 많아 말하지 않는다
         ratio = (top_v / low_v).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
         lines.append(f"가장 큰 값은 가장 작은 값의 약 {ratio}배")
         nums += [ratio, ratio.quantize(Decimal(1), rounding=ROUND_HALF_UP)]
@@ -404,6 +408,32 @@ def build_explain_prompt(
         "링크·URL·SQL은 쓰지 않는다."
     )
     return "[근거]에 있는 사실만으로 시민의 질문에 친절하게 답한다.", data, instruction
+
+
+def _show_value(v: Any) -> str | None:
+    """표의 값을 사람이 읽는 글로: 정수는 쉼표, 소수는 100 이상이면 정수로, 아니면 한 자리까지. 없는 값은 None."""
+    if v is None or isinstance(v, bool):
+        return None
+    if isinstance(v, int):
+        return f"{v:,}"
+    if isinstance(v, float):
+        return f"{round(v):,}" if abs(v) >= 100 else f"{v:.1f}"
+    return str(v)[:30] if str(v).strip() else None
+
+
+def rows_sentence(rows: Sequence[dict[str, Any]], labels: Mapping[str, str]) -> str:
+    """AI 설명을 쓸 수 없을 때, 결과가 적은 표(3행 이하)를 '평균 방문객 4,393, 평균 기온 12.2'처럼 코드가 한 문장으로 읽어 준다.
+    값은 표에 있는 그대로여서 숫자 대조가 필요 없다. 보여 줄 값이 없으면 빈 글자."""
+    if not rows or len(rows) > 3:
+        return ""
+    parts = []
+    for row in rows:
+        items = [f"{labels.get(k, k)} {s}" for k, v in row.items() if (s := _show_value(v)) is not None][:6]
+        if items:
+            parts.append(", ".join(items))
+    if not parts:
+        return ""
+    return f"조회한 결과는 {' / '.join(parts)}예요. 자세한 값은 아래 표에서 확인해 주세요."
 
 
 def fallback_answer(kind: str, count: int, first: str | None = None, last: str | None = None) -> str:

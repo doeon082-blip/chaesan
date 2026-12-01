@@ -162,14 +162,14 @@ def test_wrong_number_is_removed_and_table_kept(env: SimpleNamespace) -> None:
     assert card.status == "answered"
     assert card.unsupported_numbers == ["9,999"]
     assert "9,999" not in card.answer
-    assert card.answer.startswith("관련 자료 3건을 표로")  # 숫자 없는 대체 답
+    assert card.answer.startswith("조회한 결과는")  # 숫자 없는 대체 답(결과가 3행 이하면 코드가 표의 값을 읽어 줌)
     assert len(card.evidence_rows) == 3  # 근거 표는 그대로
 
 
 @pytest.mark.parametrize("text", ["이십 명이 왔어요", "삼백 건이에요", "열 명 정도예요"])
 def test_hangul_numbers_are_replaced(env: SimpleNamespace, text: str) -> None:
     card = run(make(env, ScriptedLLM(plan(card_ids=["15133891"], sql=TENNIS_SQL), {"answer": text})).ask(TENNIS_Q))
-    assert card.answer.startswith("관련 자료")
+    assert card.answer.startswith("조회한 결과는")
     assert card.meta["hangul_number"] is True
 
 
@@ -387,7 +387,7 @@ def test_explanation_failure_still_returns_evidence(env: SimpleNamespace) -> Non
     llm = ScriptedLLM(plan(card_ids=["15133891"], sql=TENNIS_SQL), "이건 JSON이 아니다")
     card = run(make(env, llm).ask(TENNIS_Q))
     assert card.status == "answered"
-    assert card.answer.startswith("관련 자료 3건을")
+    assert card.answer.startswith("조회한 결과는")
     assert len(card.evidence_rows) == 3
 
 
@@ -714,14 +714,16 @@ def test_vague_question_gets_group_representatives_as_candidates(env: SimpleName
 
 
 def test_empty_window_reports_the_latest_available_record(env: SimpleNamespace) -> None:
-    """'요즘 행사'는 마지막 소식이 2026-06-19라 최근 30일에는 없다. 그냥 '근거 없음'이 아니라 가장 최근 기록 날짜를 알려 준다."""
+    """'요즘 행사'는 마지막 소식이 2026-06-19라 최근 30일에는 없다. 가장 최근 기록을 보여 주며 답한다."""
     sink = ListSink()
-    llm = ScriptedLLM(plan(intent="news", card_ids=["15090715"], search_terms=["행사"]))
+    llm = ScriptedLLM(
+        plan(intent="news", card_ids=["15090715"], search_terms=["행사"]),
+        {"answer": "가장 최근 소식은 2026-06-19에 올라왔어요."},
+    )
     card = run(make(env, llm, sink=sink).ask("요즘 공원에 무슨 행사가 있어?"))
-    assert card.status == "unknown"
-    assert "최근 30일" in card.answer
+    assert card.status == "answered"
     assert "2026-06-19" in card.answer
-    assert card.meta["llm_calls"] == 1  # 설명은 부르지 않는다
+    assert card.documents  # 가장 최근 기록 목록이 근거로 붙는다
     assert [r["reason"] for r in sink.records] == ["no_evidence"]
 
 

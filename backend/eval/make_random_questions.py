@@ -108,13 +108,21 @@ def build(con: sqlite3.Connection, seed: int = SEED) -> list[dict[str, Any]]:
 
 
 def main() -> None:
+    import argparse
+
+    parser = argparse.ArgumentParser(description="무작위 시험 문항 생성")
+    parser.add_argument("--seed", type=int, default=SEED, help="씨앗값(기본: 시험용 C 세트와 같은 값)")
+    parser.add_argument("--out", type=Path, default=OUT, help="저장할 파일(기본 파일은 봉인된 C 세트라 덮어쓰지 않는다)")
+    args = parser.parse_args()
+    if args.out.resolve() == OUT.resolve() and args.seed != SEED:
+        raise SystemExit("다른 씨앗값은 봉인된 C 세트 파일에 저장하지 않습니다. --out으로 다른 파일을 정하세요.")
     con = sqlite3.connect(ro_uri(DB_PATH), uri=True)
     try:
-        rows = build(con)
+        rows = build(con, args.seed)
     finally:
         con.close()
-    OUT.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n", encoding="utf-8")
-    print(f"{len(rows)}문항(씨앗값 {SEED}) -> {OUT.name}")
+    args.out.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n", encoding="utf-8")
+    print(f"{len(rows)}문항(씨앗값 {args.seed}) -> {args.out.name}")
 
 
 if __name__ == "__main__":
