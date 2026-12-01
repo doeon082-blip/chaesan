@@ -212,7 +212,7 @@ def test_fallback_retries_a_resting_provider_after_the_cooldown() -> None:
     assert chain.label == "a" and a.calls == 2
 
 
-def test_fallback_error_is_quota_only_when_every_provider_hit_the_quota() -> None:
+def test_fallback_error_sends_the_engine_to_the_ai_less_path_when_every_provider_failed() -> None:
     from app.chaesan.core.ports import LLMError
     from app.chaesan.local.llm import FallbackLLM
 
@@ -223,12 +223,13 @@ def test_fallback_error_is_quota_only_when_every_provider_hit_the_quota() -> Non
     mixed = FallbackLLM([_Fake("a", fail="quota"), _Fake("b", fail="down")])
     with pytest.raises(LLMError) as e2:
         _call(mixed)
-    assert e2.value.quota is False
-    again = FallbackLLM([_Fake("a", fail="down")])
+    assert e2.value.quota is True  # 한도와 장애가 섞여 모두 실패해도 오류 카드 대신 AI 없는 경로로 답한다
+    one = FallbackLLM([_Fake("a", fail="down")])
+    with pytest.raises(LLMError) as e3:
+        _call(one)
+    assert e3.value.quota is False  # 제공자가 하나뿐이고 장애이면 예전처럼 일반 오류 안내
     with pytest.raises(LLMError):
-        _call(again)
-    with pytest.raises(LLMError):
-        _call(again)  # 모두 쉬는 중이어도 처음부터 다시 시도한다(영원히 막히지 않는다)
+        _call(one)  # 모두 쉬는 중이어도 처음부터 다시 시도한다(영원히 막히지 않는다)
 
 
 def test_openai_compat_validates_settings_and_hides_the_key() -> None:
