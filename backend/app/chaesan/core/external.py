@@ -74,7 +74,7 @@ def holiday_answer(start: date, end: date, found: Sequence[Holiday]) -> str:
     if not inside:
         return f"{scope}에는 공휴일이 없어요."
     items = ", ".join(f"{h.day.month}월 {h.day.day}일({weekday(h.day)}) {h.name}" for h in inside)
-    return f"{scope} 공휴일은 {len(inside)}일이에요: {items}. 임시공휴일이나 대체공휴일은 지정되면 목록에 더해져요."
+    return f"{scope} 공휴일은 총 {len(inside)}일이에요: {items}. 임시공휴일이나 대체공휴일은 지정되면 목록에 더해져요."
 
 
 def weather_summary(day: date, hours: Sequence[WeatherHour]) -> tuple[str, list[dict[str, int | None]]] | None:
